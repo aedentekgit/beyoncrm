@@ -125,32 +125,47 @@ async function ask(system: string, user: string, effort: "low" | "medium", onRef
   return res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
 }
 
+const GEMINI_ATTEMPTS = 3;
+const GEMINI_BACKOFF_MS = [1500, 4000];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /** One Gemini call (Google AI Studio key) that returns the reply text. Every builder prompt asks for JSON. */
 async function askGemini(system: string, user: string, onRefusal: string): Promise<string> {
   const model = (config("GEMINI_MODEL") || DEFAULT_GEMINI_MODEL).replace(/^models\//, "");
-  let res: Response;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": config("GEMINI_API_KEY")! },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 16000, temperature: 0.4 },
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(90_000),
-    });
-  } catch {
-    throw new Error("Couldn't reach the AI service. Try again in a moment.");
-  }
   type Out = {
     error?: { code?: number; message?: string; status?: string; details?: { reason?: string }[] };
     promptFeedback?: { blockReason?: string };
     candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
   };
-  const json = (await res.json().catch(() => ({}))) as Out;
-  if (!res.ok || json.error) throw new Error(geminiError(res.status, json.error));
+  // Google often answers 503 "model overloaded" (or 500/504) for a few seconds at busy times:
+  // try up to 3 times with a short wait before giving up. Other errors fail straight away.
+  let json: Out = {};
+  for (let attempt = 1; ; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": config("GEMINI_API_KEY")! },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 16000, temperature: 0.4 },
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(90_000),
+      });
+    } catch (e) {
+      console.warn(`[gemini] attempt ${attempt}: network error: ${(e as Error).message}`);
+      if (attempt < GEMINI_ATTEMPTS) { await sleep(GEMINI_BACKOFF_MS[attempt - 1]); continue; }
+      throw new Error("Couldn't reach the AI service. Try again in a moment.");
+    }
+    json = (await res.json().catch(() => ({}))) as Out;
+    if (res.ok && !json.error) break;
+    // The server log keeps Google's own reason; the customer sees a plain sentence.
+    console.warn(`[gemini] attempt ${attempt}: ${res.status} ${json.error?.status ?? ""} ${(json.error?.message ?? "").slice(0, 300)}`);
+    if (res.status >= 500 && attempt < GEMINI_ATTEMPTS) { await sleep(GEMINI_BACKOFF_MS[attempt - 1]); continue; }
+    throw new Error(geminiError(res.status, json.error));
+  }
   if (json.promptFeedback?.blockReason) throw new Error(`The AI declined this request. ${onRefusal}`);
   const c = json.candidates?.[0];
   if (c?.finishReason === "SAFETY" || c?.finishReason === "PROHIBITED_CONTENT") throw new Error(`The AI declined this request. ${onRefusal}`);
@@ -167,6 +182,7 @@ export function geminiError(status: number, e?: { message?: string; status?: str
   if (status === 403) return "The Gemini key isn't allowed to use this model. An admin needs to check it in Admin › Integrations.";
   if (status === 404) return "The Gemini model set on this server doesn't exist. An admin needs to check the Model in Admin › Integrations.";
   if (status === 429) return "The AI is busy or its free quota is used up for now. Try again in a minute.";
+  if (status === 503) return "Google's AI is overloaded right now. Try again in a minute.";
   if (status >= 500) return "The AI service had a temporary problem. Try again in a minute.";
   return `The AI service returned an error (${status}). Try again.`;
 }
