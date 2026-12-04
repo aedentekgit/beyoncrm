@@ -64,7 +64,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
         </section>
       )}
 
-      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-4 gap-4">
         {PLANS.map((p) => {
           const current = p.id === crm.plan;
           const up = p.priceUsd > currentPrice;

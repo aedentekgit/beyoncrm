@@ -20,7 +20,7 @@ export default async function Api({ params }: { params: Promise<{ id: string }> 
   const origin = await appUrl();
   const mod = (crm.published ?? crm.schema).modules[0]?.key ?? "leads";
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
       <div className="space-y-6 min-w-0">
         {!allowed && (
           <Notice tone="amber">The REST API and webhooks come with the Pro plan. <Link href={`/app/crm/${crm.id}/billing`} className="underline">See plans</Link></Notice>
@@ -44,7 +44,7 @@ export default async function Api({ params }: { params: Promise<{ id: string }> 
           {allowed && (
             <div className="px-6 py-4 border-t border-line">
               <SecretForm action={createKey} hidden={{ crmId: crm.id }} submit="Create key" secretLabel="Key">
-                <input name="name" maxLength={40} placeholder="Name, e.g. Website" className="field !w-64" aria-label="Key name" />
+                <input name="name" maxLength={40} placeholder="Name, e.g. Website" className="field sm:!w-64" aria-label="Key name" />
               </SecretForm>
             </div>
           )}

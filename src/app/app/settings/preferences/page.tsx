@@ -19,7 +19,7 @@ export default async function Preferences() {
       <Section title="Dates and time zone" icon={<CalendarDays />}
         description="How dates and times appear for you in your dashboard: audit logs, sessions, versions.">
         <ActionForm action={savePreferences} submit="Save preferences">
-          <div className="grid sm:grid-cols-2 gap-3 max-w-2xl">
+          <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-3 max-w-2xl">
             <div>
               <label className="label" htmlFor="dateFormat">Date format</label>
               <select id="dateFormat" name="dateFormat" defaultValue={loc.dateFormat} className="field">

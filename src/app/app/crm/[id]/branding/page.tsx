@@ -15,7 +15,7 @@ export default async function Branding({ params }: { params: Promise<{ id: strin
   const free = crm.plan === "free";
   const logo = logoUrl(crm);
   return (
-    <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start max-w-5xl">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[1fr_340px] gap-6 items-start max-w-5xl">
       <div className="space-y-6">
         <section className="card p-6">
           <div className="flex items-center gap-2 font-semibold"><ImageIcon className="size-4 text-brand" /> Logo</div>

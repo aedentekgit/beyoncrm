@@ -112,7 +112,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
               Most builders treat security as an enterprise upsell. BeyonCRM ships it in every paid plan, and the essentials are on even for free CRMs.
             </p>
           </div>
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
             {[
               { icon: Lock, t: "Field-level encryption", b: "Phone numbers, IDs and tax numbers are encrypted with AES-256-GCM and a key per CRM. Lists show them masked." },
               { icon: Fingerprint, t: "Two-factor sign-in", b: "Authenticator-app MFA for every user, and a switch to require it across your whole team." },

@@ -29,7 +29,7 @@ export default async function Security({ params }: { params: Promise<{ id: strin
   const region = serverRegion();
   const encrypted = crm.schema.modules.flatMap((m) => m.fields.filter((f) => f.sensitive).map((f) => `${m.name} › ${f.label}`));
   return (
-    <div className="grid lg:grid-cols-[1fr_320px] gap-6 items-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[1fr_320px] gap-6 items-start">
       <div className="card px-6">
         <ActionForm action={saveSecurity} hidden={{ crmId: crm.id }} submit="Save security settings" className="py-2 [&>div>div:last-child]:pb-5">
           <Row title="Require two-factor for everyone" body="Team members must set up an authenticator app before they can open this CRM." lock={p.securityPack ? undefined : "Starter"}>

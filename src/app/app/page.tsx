@@ -52,7 +52,7 @@ export default async function Home() {
               </div>
             </div>
           ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
               {recent.map((c) => <CrmCard key={c.id} crm={c} records={countRecords(c.id)} href={crmHref(c, user)} manage={crmHref(c, user).startsWith("/app/")} canDelete={c.ownerId === user.id} />)}
               {recent.length < 3 && (
                 <Link href="#build" className="group rounded-[18px] border border-dashed border-black/[.14] bg-[#fbfbfa] hover:bg-brand-soft/50 hover:border-brand/40 transition grid place-items-center min-h-[200px] text-center p-6">

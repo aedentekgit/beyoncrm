@@ -21,7 +21,7 @@ export default async function AllCrms({ searchParams }: { searchParams: Promise<
           ? <Empty icon={<Boxes className="size-5" />} title="No matches" body="Try another name, or clear the search." action={<LinkButton href="/app/crms" variant="secondary">Clear search</LinkButton>} />
           : <Empty icon={<Boxes className="size-5" />} title="Build your first CRM" body="Describe your business or start from a template. You can change everything later." action={<LinkButton href="/build">Start building</LinkButton>} />
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {crms.map((c) => <CrmCard key={c.id} crm={c} records={countRecords(c.id)} href={crmHref(c, user)} manage={crmHref(c, user).startsWith("/app/")} canDelete={c.ownerId === user.id} />)}
         </div>
       )}

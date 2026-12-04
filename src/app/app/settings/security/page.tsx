@@ -33,7 +33,7 @@ export default async function Security() {
     <>
       <Section title="Change password" icon={<KeyRound />} description="Other devices are signed out when you change it. You stay signed in here.">
         <ActionForm action={changePassword} submit="Change password">
-          <div className="grid lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-3 gap-3">
             <div>
               <label className="label" htmlFor="current">Current password</label>
               <input id="current" name="current" type="password" required autoComplete="current-password" className="field" />

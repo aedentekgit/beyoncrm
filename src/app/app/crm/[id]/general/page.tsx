@@ -50,7 +50,7 @@ export default async function General({ params }: { params: Promise<{ id: string
       <Section title="Currency, dates and time zone" icon={<Globe2 />}
         description="What the whole team sees in this CRM: money fields, pipeline totals, dates and task due dates.">
         <ActionForm action={saveCrmLocale} hidden={{ crmId: crm.id }} submit="Save regional settings">
-          <div className="grid md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-3 gap-3">
             <div>
               <label className="label" htmlFor="currency">Currency</label>
               <select id="currency" name="currency" defaultValue={loc.currency} className="field">

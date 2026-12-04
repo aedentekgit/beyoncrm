@@ -20,7 +20,7 @@ export default async function Forms({ params }: { params: Promise<{ id: string }
   const team = teamMembers(crm);
   const modules = crm.schema.modules.map((m) => ({ key: m.key, name: m.name, fields: formFields(m).map((f) => ({ key: f.key, label: f.label, required: f.required })) })).filter((m) => m.fields.length);
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
       <div className="space-y-6 min-w-0">
         {crm.status !== "live" && <Notice tone="amber">Forms start taking entries once this CRM is published.</Notice>}
         <section className="card">

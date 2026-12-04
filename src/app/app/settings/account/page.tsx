@@ -36,7 +36,7 @@ export default async function DataAndAccount() {
           </div>
         ) : (
           <ActionForm action={deleteAccount} submit="Delete my account forever" variant="danger" className="mt-5">
-            <div className="grid sm:grid-cols-2 gap-3 max-w-2xl">
+            <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-3 max-w-2xl">
               <div>
                 <label className="label" htmlFor="confirm">Type <span className="font-mono text-ink">DELETE</span> to confirm</label>
                 <input id="confirm" name="confirm" required autoComplete="off" className="field" />

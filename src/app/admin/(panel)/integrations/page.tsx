@@ -96,7 +96,7 @@ export default async function Integrations() {
               const saved = fields.filter(({ st }) => st.source === "saved");
               return (
                 <article key={g.id} id={g.id} className="scroll-mt-24 rounded-2xl bg-white border border-[#e3e7ef] shadow-[0_1px_2px_rgba(15,23,48,.04)] overflow-hidden">
-                  <div className="grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+                  <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
                     {/* About the service */}
                     <div className="p-6 lg:border-r border-[#eef1f6] lg:bg-[#fbfcfd]">
                       <div className="flex items-center gap-3">

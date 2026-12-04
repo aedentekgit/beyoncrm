@@ -37,7 +37,7 @@ export default async function Profile() {
           <div className="mb-5"><ActionForm action={resendVerification} submit="Resend confirmation link" variant="secondary" inline /></div>
         )}
         <ActionForm action={requestEmailChange} submit="Change email" variant="secondary">
-          <div className="grid sm:grid-cols-2 gap-3 max-w-2xl">
+          <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-3 max-w-2xl">
             <div>
               <label className="label" htmlFor="new-email">New email</label>
               <input id="new-email" name="email" type="email" required autoComplete="email" placeholder="you@company.com" className="field" />

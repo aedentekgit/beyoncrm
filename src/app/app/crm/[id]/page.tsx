@@ -68,8 +68,8 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         ))}
       </div>
 
-      <div className="grid lg:grid-cols-[1.3fr_1fr] gap-6">
-        <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.3fr_1fr] gap-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4">
           {[
             { href: "builder", icon: Blocks, t: "Shape your data", b: "Modules, fields, pipelines" },
             { href: "domains", icon: Globe, t: verified[0]?.host ?? `${crm.slug}.${PLATFORM_DOMAIN}`, b: verified.length ? "Custom domain live" : "Connect your own domain" },

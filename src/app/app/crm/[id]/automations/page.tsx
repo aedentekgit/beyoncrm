@@ -34,7 +34,7 @@ export default async function Automations({ params }: { params: Promise<{ id: st
   const modules = crm.schema.modules.map((m) => ({ key: m.key, name: m.name, singular: m.singular, fields: ruleFields(m.fields).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options })),
     condFields: conditionFields(m.fields).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options })) }));
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
       <div className="space-y-6 min-w-0">
         <section className="card">
           <div className="px-6 py-4 border-b border-line flex items-center gap-2">

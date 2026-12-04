@@ -90,7 +90,7 @@ export default async function RecordPage({ params }: { params: Promise<{ slug: s
         </div>
         {sensitive.length > 0 && <p className="text-[13px] text-muted mb-4 flex items-center gap-1.5"><Lock className="size-3.5 text-brand" /> Encrypted fields are shown to you and this view was recorded in the audit log.</p>}
 
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
           <div className="space-y-6 min-w-0">
             <div className="card p-6">
               <RecordForm fields={fields} values={values} relations={relations} team={teamMembers(crm)} action={updateRecord.bind(null, slug, mod.key, rid)} submit="Save changes" readOnly={!editable}
@@ -130,7 +130,7 @@ export default async function RecordPage({ params }: { params: Promise<{ slug: s
                 <div className="flex items-center gap-2 font-semibold mb-4"><Mail className="size-4 text-[var(--crm)]" /> Send an email</div>
                 {mailEnabled() ? (
                   <ActionForm action={sendRecordEmail.bind(null, slug, mod.key, rid)} submit="Send email" variant="secondary" className="[&_.space-y-4]:space-y-2">
-                    <div className="grid sm:grid-cols-[180px_minmax(0,1fr)] gap-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] gap-2">
                       <select name="to" aria-label="To" className="field" defaultValue={emailTo[0]}>{emailTo.map((e) => <option key={e}>{e}</option>)}</select>
                       <input name="subject" required maxLength={200} placeholder="Subject" aria-label="Subject" className="field" />
                     </div>
