@@ -12,9 +12,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { id, mutate, now, read } from "@/lib/db";
 import { dropRecordExtras, filePath, unlinkAll } from "@/lib/records";
+import { schemaDiff, type SchemaChange } from "@/lib/schema-diff";
 import { dropCrm, removeCrmFiles } from "@/lib/purge";
 import { decryptField, newTotpSecret, verifyTotp } from "@/lib/crypto";
-import { checkDomain, createCrm, newDomainToken, normaliseHost, PLATFORM_DOMAIN, sanitizeSchema, serverRegion, updateCrm } from "@/lib/crm";
+import { checkDomain, createCrm, listRecords, newDomainToken, normaliseHost, PLATFORM_DOMAIN, sanitizeSchema, serverRegion, updateCrm } from "@/lib/crm";
 import { isCurrency, isDateFormat, isTimeZone } from "@/lib/format";
 import { plan } from "@/lib/plans";
 import { template } from "@/lib/templates";
@@ -60,6 +61,19 @@ export async function saveSchema(crmId: string, schema: CrmSchema, meta: { name:
   await audit(crmId, user.email, "schema.saved", `${parsed.data.modules.length} modules`);
   revalidatePath(`/app/crm/${crmId}`, "layout");
   return { ok: "Draft saved" };
+}
+
+/**
+ * What publishing this draft would change for the live CRM, so the owner can check before it goes live.
+ * Read-only. `first` is true when the CRM has never been published (nothing live to compare with).
+ */
+export async function previewPublish(crmId: string, draft?: CrmSchema): Promise<{ first: boolean; changes: SchemaChange[]; error?: string }> {
+  const { crm } = await requireCrmOwner(crmId);
+  const parsed = SchemaZ.safeParse(draft ?? crm.schema);
+  if (!parsed.success) return { first: false, changes: [], error: "Check the draft for errors first." };
+  if (!crm.published) return { first: true, changes: [] };
+  const changes = schemaDiff(crm.published, sanitizeSchema(parsed.data as CrmSchema), (k) => listRecords(crm.id, k));
+  return { first: false, changes: changes.slice(0, 40) };
 }
 
 const PUBLISH_NEEDS_PLAN = "Publishing needs a paid plan. Free lets you build and preview a draft; pick a plan in Plan & billing to put it live.";

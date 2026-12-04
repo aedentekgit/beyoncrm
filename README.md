@@ -16,7 +16,10 @@ Build your own CRM by describing it, shape it in a visual builder, and host it o
 | **API** | Pro+: REST API with per-CRM keys and signed webhooks. See [docs/API.md](docs/API.md). |
 | **Domains** | Free subdomain; custom domains with CNAME + TXT verification against real DNS; Caddy on-demand TLS approved by `/api/tls/ask`. |
 | **Plans & billing** | Free / Starter $19 / Pro $59 / Business $199 per CRM, with limits enforced (modules, records, seats, features). Stripe Checkout + signed webhook; demo mode when Stripe isn't configured. |
-| **Code Studio** | Pro+: generate a custom code extension for a CRM through the Totalum API (the engine behind `totalumlabs/ai-app-builder-open`). |
+| **Code Studio** | Pro+: generate a custom code extension for a CRM through the Totalum API (the engine behind `totalumlabs/ai-app-builder-open`). Hidden from customers until `BEYONCRM_CODE_STUDIO=on` (it spends your Totalum credits). |
+| **Related lists** | A record page lists the records in other modules that link to it (a Company shows its Deals), with "Add" pre-linked. |
+| **Publish preview** | Before a live CRM is republished, the owner sees every change and which ones touch existing data. |
+| **Build from a spreadsheet** | Upload a CSV: columns become fields (types guessed from the values) and rows become records. |
 
 ## Run locally
 

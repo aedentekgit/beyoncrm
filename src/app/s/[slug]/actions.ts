@@ -74,7 +74,9 @@ export async function createRecord(slug: string, moduleKey: string, _: RecState,
   await runAutomations(crm, mod, { kind: "created" }, rec, user.email);
   emitRecordEvent(crm, mod, "record.created", rec);
   refresh();
-  redirect(`${base}/m/${mod.key}`);
+  // Added from a related list: go back to the record it was added from (only paths inside this CRM).
+  const back = String(fd.get("$back") || "");
+  redirect(/^\/m\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(back) ? `${base}${back}` : `${base}/m/${mod.key}`);
 }
 
 export async function updateRecord(slug: string, moduleKey: string, rid: string, _: RecState, fd: FormData): Promise<RecState> {

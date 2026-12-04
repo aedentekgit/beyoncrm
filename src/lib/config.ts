@@ -28,6 +28,7 @@ export const SETTINGS = [
   { key: "STRIPE_PRICE_BUSINESS", group: "stripe", label: "Business price ID", secret: false, placeholder: "price_…" },
   { key: "TOTALUM_VCAAS_API_KEY", group: "totalum", label: "API key", secret: true, placeholder: "" },
   { key: "TOTALUM_API_URL", group: "totalum", label: "API URL", secret: false, placeholder: "https://builder-api.totalum.app" },
+  { key: "BEYONCRM_CODE_STUDIO", group: "totalum", label: "Show Code Studio and Custom CRM to customers (on / off)", secret: false, placeholder: "off" },
 ] as const;
 
 export type SettingKey = (typeof SETTINGS)[number]["key"];

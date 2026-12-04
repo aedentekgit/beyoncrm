@@ -45,6 +45,12 @@ export default async function ModulePage({ params, searchParams }: { params: Pro
     return [f.relation!, tm ? listRecords(crm.id, tm.key).map((r) => ({ id: r.id, title: recordTitle(crm, tm, r) })) : []];
   }));
   const newDefaults: Record<string, string> = stageField?.options?.[0] ? { [stageField.key]: stageField.options[0] } : {};
+  // "Add" from a related list: ?new=1&link=<relation field>:<record id> pre-selects the parent record.
+  const [linkKey, linkId] = (sp.link ?? "").split(":");
+  const linkField = fields.find((f) => f.key === linkKey && f.type === "relation" && f.relation);
+  const linkParent = linkField && moduleOf(crm, linkField.relation!);
+  const linked = linkField && linkParent && listRecords(crm.id, linkParent.key).some((r) => r.id === linkId) ? { field: linkField.key, back: `/m/${linkParent.key}/${linkId}` } : undefined;
+  if (linked) newDefaults[linked.field] = linkId;
   const sub = fields.find((f, i) => i > 0 && f.showInTable !== false && f.key !== mod.pipelineField && f.key !== mod.valueField && !f.sensitive);
 
   // Filters
@@ -80,7 +86,7 @@ export default async function ModulePage({ params, searchParams }: { params: Pro
     .filter((f) => (f.type === "select" && f.options?.length) || f.type === "checkbox")
     .map((f) => ({ key: f.key, label: f.label, type: f.type as "select" | "checkbox", options: f.options ?? [], required: f.required }));
 
-  const listParams = Object.fromEntries(Object.entries(sp).filter(([k]) => k !== "new" && k !== "import"));
+  const listParams = Object.fromEntries(Object.entries(sp).filter(([k]) => k !== "new" && k !== "import" && k !== "link"));
 
   return (
     <RuntimeShell a={a} active={mod.key}>
@@ -121,6 +127,7 @@ export default async function ModulePage({ params, searchParams }: { params: Pro
           <div className="card p-6 mb-6 max-w-3xl">
             <div className="flex items-center justify-between mb-5"><div className="font-semibold">New {mod.singular.toLowerCase()}</div><Link href={withParams(href, listParams, {})} aria-label="Close"><X className="size-4 text-muted" /></Link></div>
             <RecordForm fields={fields} relations={relations} values={newDefaults} team={teamMembers(crm)} action={createRecord.bind(null, slug, mod.key)} submit={`Create ${mod.singular.toLowerCase()}`}
+              hidden={linked ? { $back: linked.back } : undefined}
               consent={tracksConsent(crm, mod) ? { current: null, sources: CONSENT_SOURCES } : undefined} />
           </div>
         )}

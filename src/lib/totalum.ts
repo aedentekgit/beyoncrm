@@ -13,6 +13,13 @@ const base = () => `${new URL(config("TOTALUM_API_URL") || "https://builder-api.
 export const totalumEnabled = () => !!config("TOTALUM_VCAAS_API_KEY");
 
 /**
+ * Code Studio and Custom CRM spend the platform's Totalum credits, so customers only see them when the
+ * owner switches them on (BEYONCRM_CODE_STUDIO=on, in .env or Admin › Integrations) and a key is saved.
+ * Apps that already exist keep working either way.
+ */
+export const codeStudioOn = () => (config("BEYONCRM_CODE_STUDIO") || "").trim().toLowerCase() === "on" && totalumEnabled();
+
+/**
  * Monthly caps set on every app we create. Totalum's API default (5,000 development credits) is far
  * more than one customer's extension should be able to spend from the platform's balance.
  */

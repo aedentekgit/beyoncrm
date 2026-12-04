@@ -9,12 +9,12 @@ const TABS = [
   ["/team", "Team", Users], ["/automations", "Automations", Workflow], ["/forms", "Forms", FileInput], ["/api", "API", Webhook], ["/audit", "Audit log", ScrollText], ["/billing", "Plan & billing", CreditCard], ["/studio", "Code Studio", Code2], ["/general", "General", Settings],
 ] as const;
 
-export function CrmTabs({ id }: { id: string }) {
+export function CrmTabs({ id, studio }: { id: string; studio?: boolean }) {
   const path = usePathname();
   const base = `/app/crm/${id}`;
   return (
     <nav className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-xl bg-paper border border-line p-1 [scrollbar-width:none]">
-      {TABS.map(([href, label, I]) => {
+      {TABS.filter(([href]) => studio || href !== "/studio").map(([href, label, I]) => {
         const active = href ? path.startsWith(base + href) : path === base;
         return (
           <Link key={href} href={href === "/builder" ? `/build/${id}` : base + href}

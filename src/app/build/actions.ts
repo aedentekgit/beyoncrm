@@ -5,11 +5,14 @@ import { requireCrmOwner, requireUser } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { id, now } from "@/lib/db";
 import { aiAvailable, buildQuestions, DEFAULT_QUESTIONS, editSchema, generateSchema, type BuildQuestion } from "@/lib/ai";
-import { createCrm, sanitizeSchema, updateCrm } from "@/lib/crm";
+import { coerce, createCrm, sanitizeSchema, updateCrm } from "@/lib/crm";
+import { parseCsv } from "@/lib/csv";
+import { inferSheet, rowInput } from "@/lib/sheet-core";
+import { mutate } from "@/lib/db";
 import { plan } from "@/lib/plans";
 import { template } from "@/lib/templates";
 import { SchemaZ } from "@/lib/schema-check";
-import type { ChatMessage, CrmSchema } from "@/lib/types";
+import type { ChatMessage, CrmRecord, CrmSchema } from "@/lib/types";
 
 const CHAT_KEEP = 80;
 
@@ -135,4 +138,58 @@ export async function chatChange(crmId: string, draft: { schema: CrmSchema; name
 export async function clearChat(crmId: string): Promise<void> {
   await requireCrmOwner(crmId);
   await updateCrm(crmId, (c) => { c.chat = []; });
+}
+
+const SHEET_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Builds a CRM from a spreadsheet: the CSV's columns become a module's fields (types guessed from the
+ * values) and its rows are imported as records, up to the plan's record limit. Opens as a draft.
+ */
+export async function createFromSheet(fd: FormData): Promise<{ id?: string; error?: string }> {
+  const user = await requireUser();
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a .csv file." };
+  if (!/\.(csv|tsv|txt)$/i.test(file.name)) return { error: "Save the sheet as CSV first (in Excel or Google Sheets: File › Download or Save as › CSV)." };
+  if (file.size > SHEET_MAX_BYTES) return { error: "The file is larger than 5 MB. Split it into smaller files." };
+  const rows = parseCsv(await file.text()).filter((r) => r.some((c) => c.trim()));
+  if (rows.length < 2) return { error: "The file needs a header row and at least one row of data." };
+  const [header, ...body] = rows;
+  if (!header.some((h) => h.trim())) return { error: "The first row should hold the column names." };
+
+  const { module, columns } = inferSheet(file.name, header, body);
+  if (!module.fields.length) return { error: "No usable columns found. Check the first row holds the column names." };
+  const name = String(fd.get("name") || "").trim().slice(0, 60) || `${module.name} CRM`;
+  const crm = await createCrm(user, { name, description: `Built from ${file.name.slice(0, 120)}`, color: "#3355FF", template: "sheet", schema: { modules: [module] } });
+
+  // Import rows with the same checks as a form. Rows that fail them are skipped and counted.
+  const mod = crm.schema.modules[0];
+  const room = plan(crm.plan).limits.records;
+  const created: CrmRecord[] = [];
+  let skipped = 0;
+  for (const cells of body) {
+    if (created.length >= room) break;
+    const { data, errors } = coerce(crm, mod, rowInput(columns, cells));
+    if (Object.keys(errors).length || !Object.keys(data).some((k) => data[k] !== false)) { skipped++; continue; }
+    created.push({ id: id("rec_"), data, createdAt: now(), updatedAt: now(), createdBy: user.email, owner: user.email.toLowerCase() });
+  }
+  const overLimit = Math.max(0, body.length - created.length - skipped);
+  await mutate((db) => { (db.records[crm.id] ??= {})[mod.key] = created; });
+
+  const TYPE_WORD: Record<string, string> = { select: "dropdown", longtext: "long text", multiselect: "multi-select", checkbox: "yes/no", url: "link" };
+  const types = mod.fields.filter((f) => f.type !== "text").map((f) => `${f.label} (${TYPE_WORD[f.type] ?? f.type})`);
+  const chat: ChatMessage[] = [
+    msg("user", `Build a CRM from ${file.name}`),
+    msg("assistant", [
+      `I built “${crm.name}” from your sheet: a ${mod.name} module with ${mod.fields.length} field${mod.fields.length === 1 ? "" : "s"}, and imported ${created.length} record${created.length === 1 ? "" : "s"}.`,
+      types.length ? `I guessed these types: ${list(types.slice(0, 8))}${types.length > 8 ? " and more" : ""}. Everything else is text.` : "",
+      mod.pipelineField ? `“${mod.fields.find((f) => f.key === mod.pipelineField)?.label}” drives a pipeline board.` : "",
+      skipped ? `${skipped} row${skipped === 1 ? " was" : "s were"} skipped because ${skipped === 1 ? "it was" : "they were"} empty or didn't fit a field.` : "",
+      "It's a draft: check the fields in Modules, then tell me what to add, like “Add a Companies module and link it”.",
+    ].filter(Boolean).join(" ")),
+  ];
+  if (overLimit) chat.push(msg("assistant", `The ${plan(crm.plan).name} plan holds ${room.toLocaleString()} records, so ${overLimit.toLocaleString()} more rows weren't imported. Upgrade, then import the rest from the module's Import button.`, "upgrade"));
+  await updateCrm(crm.id, (c) => { c.chat = chat; });
+  await audit(crm.id, user.email, "crm.created", crm.name, { source: "sheet", rows: created.length, skipped });
+  return { id: crm.id };
 }

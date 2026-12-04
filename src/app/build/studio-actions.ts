@@ -6,7 +6,7 @@ import { id, now } from "@/lib/db";
 import { updateCrm } from "@/lib/crm";
 import { FREE_CUSTOM_CHANGES, plan } from "@/lib/plans";
 import {
-  agentProgress, agentStatus, deployApp, deployStatus, friendlyError, getApp, launchApp, listVersions, restoreVersion, sendPrompt, totalumEnabled,
+  agentProgress, agentStatus, deployApp, deployStatus, friendlyError, getApp, launchApp, listVersions, restoreVersion, sendPrompt, totalumEnabled, codeStudioOn,
   type AppVersion,
 } from "@/lib/totalum";
 import type { Crm, StudioApp, StudioMessage } from "@/lib/types";
@@ -70,6 +70,7 @@ const NewZ = z.object({
 export async function studioCreate(crmId: string, input: { label: string; brief: string }): Promise<Result> {
   const g = await gate(crmId);
   if ("error" in g) return g;
+  if (!codeStudioOn()) return { error: "Code Studio isn't available right now. Contact support." };
   const { user, crm, p } = g;
   const parsed = NewZ.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the name and description." };

@@ -5,7 +5,7 @@ import { audit } from "@/lib/audit";
 import { id, mutate, now, read } from "@/lib/db";
 import { dropCrm } from "@/lib/purge";
 import { createCrm, updateCrm } from "@/lib/crm";
-import { friendlyError, launchCrmApp, totalumEnabled } from "@/lib/totalum";
+import { codeStudioOn, friendlyError, launchCrmApp } from "@/lib/totalum";
 import type { StudioApp } from "@/lib/types";
 
 /*
@@ -38,7 +38,7 @@ function nameFrom(prompt: string) {
 
 export async function createCustomCrm(input: z.infer<typeof Z>): Promise<{ id?: string; error?: string }> {
   const user = await requireUser();
-  if (!totalumEnabled()) return { error: "Custom CRMs aren't switched on yet. Choose Quick CRM, or contact support." };
+  if (!codeStudioOn()) return { error: "Custom CRMs aren't switched on yet. Choose Quick CRM, or contact support." };
   const parsed = Z.safeParse(input);
   if (!parsed.success) return { error: "Tell me a little more: what your business does and how your team works." };
   const { prompt, answers, name } = parsed.data;

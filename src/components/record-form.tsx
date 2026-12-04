@@ -7,7 +7,7 @@ import type { Field } from "@/lib/types";
 type S = { error?: string; ok?: string; errors?: Record<string, string>; duplicate?: { title: string; href: string } } | undefined;
 
 export function RecordForm({
-  fields, values, relations, action, submit, readOnly, consent, team = [],
+  fields, values, relations, action, submit, readOnly, consent, team = [], hidden,
 }: {
   fields: Field[];
   values?: Record<string, string>;
@@ -19,10 +19,13 @@ export function RecordForm({
   team?: { email: string; name: string }[];
   /** Shown when the CRM tracks consent: the record's current consent (null = none yet) and the allowed sources. */
   consent?: { current: { at: string; source: string; by: string } | null; sources: string[]; recorded?: string };
+  /** Extra hidden inputs (e.g. where to go after saving). */
+  hidden?: Record<string, string>;
 }) {
   const [state, run, pending] = useActionState(action, undefined);
   return (
     <form action={run} className="space-y-4">
+      {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <fieldset disabled={readOnly} className="grid sm:grid-cols-2 gap-4">
         {fields.map((f) => {
           const v = values?.[f.key] ?? "";

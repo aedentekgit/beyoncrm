@@ -3,6 +3,7 @@ import { ChevronRight, ExternalLink } from "lucide-react";
 import { requireCrmOwner } from "@/lib/auth";
 import { PLATFORM_DOMAIN } from "@/lib/crm";
 import { plan } from "@/lib/plans";
+import { codeStudioOn, totalumEnabled } from "@/lib/totalum";
 import { Badge, buttonClass } from "@/components/ui";
 import { CrmTabs } from "@/components/crm-tabs";
 import { CrmMark, logoUrl } from "@/components/crm-mark";
@@ -41,7 +42,7 @@ export default async function CrmLayout({ children, params }: { children: React.
               Open CRM <ExternalLink className="size-3.5" />
             </Link>
           </div>
-          <div className="mt-5"><CrmTabs id={crm.id} /></div>
+          <div className="mt-5"><CrmTabs id={crm.id} studio={codeStudioOn() || (totalumEnabled() && !!(crm.studio?.length || crm.totalum))} /></div>
         </div>
       </div>
       <div className="page-w py-8">{children}</div>

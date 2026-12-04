@@ -76,7 +76,7 @@ export const PLANS: Plan[] = [
     codeStudio: true,
     dataResidency: false,
     api: true,
-    features: ["Everything in Starter", "50 modules, 100k records", "25 seats", "IP allowlist", "Code Studio: 3 custom apps", "REST API and webhooks", "Own database"],
+    features: ["Everything in Starter", "50 modules, 100k records", "25 seats", "IP allowlist", "Automations, web forms and reports", "REST API and webhooks", "Own database"],
   },
   {
     id: "business",

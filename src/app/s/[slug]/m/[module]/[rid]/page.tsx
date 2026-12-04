@@ -1,10 +1,10 @@
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowLeft, Mail, CalendarClock, CheckCircle2, Circle, FileText, History, Lock, Paperclip, StickyNote, Trash2, User } from "lucide-react";
+import { ArrowLeft, Link2, Plus, Mail, CalendarClock, CheckCircle2, Circle, FileText, History, Lock, Paperclip, StickyNote, Trash2, User } from "lucide-react";
 import { audit } from "@/lib/audit";
 import { decryptField } from "@/lib/crypto";
-import { CONSENT_SOURCES, crmLocale, listRecords, moduleOf, recordTitle, teamEmails, teamMembers, tracksConsent, visibleFields } from "@/lib/crm";
-import { ownerOf } from "@/lib/records-core";
+import { CONSENT_SOURCES, canSee, crmLocale, display, listRecords, moduleOf, recordTitle, teamEmails, teamMembers, tracksConsent, visibleFields } from "@/lib/crm";
+import { ownerOf, relatedLists } from "@/lib/records-core";
 import { formatDateTime, formatDayShort, todayIn } from "@/lib/format";
 import { read } from "@/lib/db";
 import { canEdit, runtimeAccess } from "@/lib/runtime";
@@ -45,6 +45,8 @@ export default async function RecordPage({ params }: { params: Promise<{ slug: s
     return [f.relation!, tm ? listRecords(crm.id, tm.key).map((r) => ({ id: r.id, title: recordTitle(crm, tm, r) })) : []];
   }));
   const editable = canEdit(role);
+  // Records in other modules that link here (a Company shows its Contacts and Deals).
+  const related = relatedLists(crm.schema, mod.key, rid, (k) => listRecords(crm.id, k), (_, f) => canSee(f, role));
   const admin = role === "owner" || role === "admin";
 
   const db = read();
@@ -94,6 +96,34 @@ export default async function RecordPage({ params }: { params: Promise<{ slug: s
               <RecordForm fields={fields} values={values} relations={relations} team={teamMembers(crm)} action={updateRecord.bind(null, slug, mod.key, rid)} submit="Save changes" readOnly={!editable}
                 consent={tracksConsent(crm, mod) ? { current: rec.consent ?? null, sources: CONSENT_SOURCES, recorded: rec.consent ? `Recorded ${formatDateTime(rec.consent.at, loc)} by ${who(rec.consent.by)}` : undefined } : undefined} />
             </div>
+
+            {related.map(({ module: rm, field: rf, records: rr }) => {
+              const sub = visibleFields(rm, role).find((f) => f.key !== rf.key && f.showInTable !== false && !f.sensitive && f.type !== "longtext" && f !== visibleFields(rm, role)[0]);
+              const label = related.filter((x) => x.module.key === rm.key).length > 1 ? `${rm.name} (${rf.label})` : rm.name;
+              return (
+                <section key={`${rm.key}.${rf.key}`} className="card p-6">
+                  <div className="flex items-center gap-2 font-semibold mb-3">
+                    <Link2 className="size-4 text-[var(--crm)]" /> {label} <span className="text-faint font-normal text-sm">{rr.length}</span>
+                    {editable && (
+                      <Link href={`${base}/m/${rm.key}?new=1&link=${encodeURIComponent(`${rf.key}:${rid}`)}`} className="ml-auto inline-flex items-center gap-1 text-[13px] font-medium text-[var(--crm)] hover:underline">
+                        <Plus className="size-3.5" /> Add {rm.singular.toLowerCase()}
+                      </Link>
+                    )}
+                  </div>
+                  {rr.length === 0 ? <p className="text-sm text-muted">No {rm.name.toLowerCase()} linked to this {mod.singular.toLowerCase()} yet.</p> : (
+                    <ul className="divide-y divide-line">
+                      {rr.slice(0, 10).map((r) => (
+                        <li key={r.id} className="py-2.5 flex items-center gap-3 text-sm">
+                          <Link href={`${base}/m/${rm.key}/${r.id}`} className="font-medium truncate hover:underline">{recordTitle(crm, rm, r)}</Link>
+                          {sub && display(crm, rm, r, sub.key) && <span className="ml-auto text-muted text-[12.5px] truncate max-w-[50%]">{display(crm, rm, r, sub.key)}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {rr.length > 10 && <Link href={`${base}/m/${rm.key}?f_${rf.key}=${encodeURIComponent(rid)}`} className="mt-2 inline-block text-[13px] text-muted hover:text-ink">See all {rr.length}</Link>}
+                </section>
+              );
+            })}
 
             {editable && emailTo.length > 0 && (
               <section className="card p-6">

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
 import {
-  ArrowLeft, ArrowRight, Blocks, Briefcase, Building2, Check, ChevronRight, CloudCheck, Code2, CreditCard, ExternalLink, Eye, GraduationCap,
+  ArrowLeft, ArrowRight, Blocks, Briefcase, Building2, Check, ChevronRight, CloudCheck, Code2, CreditCard, ExternalLink, Eye, FileSpreadsheet, GraduationCap,
   Home, LayoutTemplate, Loader2, Lock, MessageSquare, Palette, RotateCcw, Rocket, Settings, Sparkles, Stethoscope, Truck, Undo2, Users, X, Zap,
 } from "lucide-react";
 import type { ChatMessage, CrmSchema, PlanId } from "@/lib/types";
@@ -16,7 +16,8 @@ import { Bot, Composer, User } from "./chat-bits";
 import { Studio, type StudioSetup } from "./studio";
 import { SchemaEditor } from "./schema-editor";
 import { publish, saveSchema } from "@/app/app/actions";
-import { chatChange, clearChat, createFromChat, getQuestions } from "@/app/build/actions";
+import { confirmPublishChanges } from "../publish-preview";
+import { chatChange, clearChat, createFromChat, createFromSheet, getQuestions } from "@/app/build/actions";
 import { createCustomCrm } from "@/app/build/custom-actions";
 
 export interface WorkspaceCrm {
@@ -107,6 +108,12 @@ export function Workspace({ crm, plan, aiOn, prompt, presetName, studio, initial
     if (!crm || !schema) return;
     if (!plan.canPublish) return void upgrade("publish");
     startSave(async () => {
+      // Live CRMs: show what changes for the team before it goes live.
+      if (status === "live") {
+        const c = await confirmPublishChanges(crm.id, schema);
+        if (c.error) return setToast({ tone: "error", text: c.error });
+        if (!c.go) return;
+      }
       if (dirty) {
         const r = await saveSchema(crm.id, schema, { name, color });
         if (r?.error) return setToast({ tone: "error", text: r.error });
@@ -392,6 +399,22 @@ function NewChat({ prompt: initial, name, aiOn, customOn, onBuilding, onChoosing
   const [aiError, setAiError] = useState<string>();
   const end = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
+  const sheet = useRef<HTMLInputElement>(null);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [sheetError, setSheetError] = useState<string>();
+
+  const fromSheet = async (file: File | undefined) => {
+    if (!file) return;
+    setSheetBusy(true); setSheetError(undefined); onBuilding(true);
+    const fd = new FormData();
+    fd.set("file", file);
+    if (name) fd.set("name", name);
+    const r = await createFromSheet(fd).catch(() => ({ error: "Something went wrong. Try again." } as { id?: string; error?: string }));
+    if (r.id) return router.replace(`/build/${r.id}`);
+    onBuilding(false); setSheetBusy(false);
+    setSheetError(r.error ?? "Something went wrong. Try again.");
+    if (sheet.current) sheet.current.value = "";
+  };
 
   // The description arrives in the URL from the home page; keep it out of the address bar after that.
   useEffect(() => { if (initial) window.history.replaceState(null, "", "/build"); }, [initial]);
@@ -452,6 +475,17 @@ function NewChat({ prompt: initial, name, aiOn, customOn, onBuilding, onChoosing
                 </button>
               ))}
             </div>
+            <div className="mt-5 text-[11px] font-semibold uppercase tracking-[.08em] text-faint">Or start from your spreadsheet</div>
+            <input ref={sheet} type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void fromSheet(e.target.files?.[0])} />
+            <button type="button" onClick={() => sheet.current?.click()} disabled={sheetBusy}
+              className="mt-2.5 w-full flex items-center gap-3 rounded-xl border border-dashed border-line-strong bg-white px-3.5 py-3 text-left transition cursor-pointer hover:border-brand/45 hover:bg-brand-soft/40 disabled:opacity-60 disabled:cursor-wait">
+              <span className="size-8 shrink-0 rounded-lg bg-mint-soft text-mint grid place-items-center">{sheetBusy ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4" />}</span>
+              <span className="min-w-0">
+                <span className="block text-[13.5px] font-medium">{sheetBusy ? "Building from your sheet…" : "Upload a CSV"}</span>
+                <span className="block text-[12px] text-muted">Columns become fields and rows become records. From Excel or Google Sheets, save as CSV.</span>
+              </span>
+            </button>
+            {sheetError && <p role="alert" className="mt-2 text-[12.5px] text-coral">{sheetError}</p>}
           </div>
         ) : (
           <Bot>Hi! Describe your business and how your team works. I&rsquo;ll ask a few quick questions, then build your CRM. You&rsquo;ll see it on the right and can change anything before it goes live.</Bot>

@@ -13,6 +13,8 @@ export interface ConfirmOptions {
   cancelLabel?: string;
   /** "danger" for destructive actions (red button and icon). Default "danger". */
   tone?: "danger" | "default";
+  /** Optional list under the body, e.g. the changes about to go live. `warn` items are highlighted. */
+  items?: { text: string; warn?: boolean }[];
 }
 
 type Request = ConfirmOptions & { resolve: (ok: boolean) => void };
@@ -78,7 +80,7 @@ export function ConfirmHost() {
     <div className="fixed inset-0 z-[200] grid place-items-center bg-ink/40 backdrop-blur-[2px] p-4 animate-[fade-in_.12s_ease-out]"
       onMouseDown={(e) => e.target === e.currentTarget && close(false)}>
       <div data-confirm-dialog role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby={req.body ? "confirm-body" : undefined}
-        className="w-full max-w-[420px] rounded-2xl bg-white p-6 shadow-pop animate-[pop-in_.14s_ease-out]">
+        className={clsx("w-full rounded-2xl bg-white p-6 shadow-pop animate-[pop-in_.14s_ease-out]", req.items?.length ? "max-w-[520px]" : "max-w-[420px]")}>
         <div className="flex items-start gap-3.5">
           <span className={clsx("size-10 shrink-0 rounded-full grid place-items-center", danger ? "bg-coral-soft text-coral" : "bg-brand-soft text-brand")}>
             <Icon className="size-5" />
@@ -86,6 +88,16 @@ export function ConfirmHost() {
           <div className="min-w-0 flex-1 pt-1.5">
             <h2 id="confirm-title" className="text-[16.5px] font-semibold tracking-tight text-ink leading-snug">{req.title}</h2>
             {req.body && <p id="confirm-body" className="mt-1.5 text-[14px] text-muted leading-relaxed">{req.body}</p>}
+            {req.items && req.items.length > 0 && (
+              <ul className="mt-3 max-h-[min(50vh,320px)] overflow-y-auto space-y-1.5 pr-1">
+                {req.items.map((it, i) => (
+                  <li key={i} className={clsx("flex items-start gap-2 text-[13px] leading-snug rounded-lg px-2.5 py-1.5", it.warn ? "bg-amber-soft text-ink" : "bg-paper text-ink-2")}>
+                    {it.warn ? <AlertTriangle className="size-3.5 mt-[2px] shrink-0 text-amber" /> : <span className="size-1.5 mt-[6px] shrink-0 rounded-full bg-faint" />}
+                    <span>{it.text}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <button type="button" onClick={() => close(false)} aria-label="Close" className="-mt-1 -mr-1 size-8 grid place-items-center rounded-lg text-muted hover:bg-paper cursor-pointer">
             <X className="size-4" />

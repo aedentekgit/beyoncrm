@@ -1,4 +1,4 @@
-import type { CrmRecord, Field, Module } from "./types";
+import type { CrmRecord, CrmSchema, Field, Module } from "./types";
 
 /**
  * Pure record helpers (owners, duplicates, multi-select values). No I/O, so tests import it directly.
@@ -42,3 +42,21 @@ export function splitMulti(raw: string, options: string[] = []): { values: strin
 }
 
 export const RATING_MAX = 5;
+
+/** A module that points at `target` through a relation field, e.g. Deals → Company. */
+export interface RelatedList { module: Module; field: Field; records: CrmRecord[] }
+
+/**
+ * Records in other modules that link to this record, grouped by module and relation field
+ * (a Company page lists its Contacts and Deals). `fieldOk` hides fields the viewer can't see.
+ */
+export function relatedLists(schema: CrmSchema, target: string, rid: string, recordsOf: (moduleKey: string) => CrmRecord[], fieldOk: (m: Module, f: Field) => boolean = () => true): RelatedList[] {
+  const out: RelatedList[] = [];
+  for (const m of schema.modules) {
+    for (const f of m.fields) {
+      if (f.type !== "relation" || f.relation !== target || f.sensitive || !fieldOk(m, f)) continue;
+      out.push({ module: m, field: f, records: recordsOf(m.key).filter((r) => r.data[f.key] === rid) });
+    }
+  }
+  return out;
+}

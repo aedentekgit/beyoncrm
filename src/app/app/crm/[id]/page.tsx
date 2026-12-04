@@ -42,7 +42,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
             {dirty && crm.status === "live" && <p className="text-sm text-amber mt-1">You have unpublished changes in the builder.</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <PublishButton key={crm.versions.at(-1)?.version ?? 0} crmId={crm.id} label={crm.status === "live" ? "Publish changes" : "Publish CRM"} />
+            <PublishButton key={crm.versions.at(-1)?.version ?? 0} crmId={crm.id} live={crm.status === "live"} label={crm.status === "live" ? "Publish changes" : "Publish CRM"} />
             <Link href={`/build/${crm.id}`} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-line-strong text-sm font-medium hover:bg-paper transition">
               <Blocks className="size-4" /> Open builder
             </Link>

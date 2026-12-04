@@ -1,6 +1,6 @@
 import { aiAvailable } from "@/lib/ai";
 import { plan } from "@/lib/plans";
-import { totalumEnabled } from "@/lib/totalum";
+import { codeStudioOn } from "@/lib/totalum";
 import { Workspace } from "@/components/build/workspace";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export default async function NewBuild({ searchParams }: { searchParams: Promise
   const { q, name } = await searchParams;
   const free = plan("free");
   return (
-    <Workspace crm={null} aiOn={aiAvailable()} customOn={totalumEnabled()} prompt={q?.slice(0, 4000)} presetName={name?.slice(0, 60)}
+    <Workspace crm={null} aiOn={aiAvailable()} customOn={codeStudioOn()} prompt={q?.slice(0, 4000)} presetName={name?.slice(0, 60)}
       plan={{ id: free.id, name: free.name, modules: free.limits.modules, canPublish: free.canPublish }} />
   );
 }
