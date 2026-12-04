@@ -30,8 +30,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   if (a.role !== "owner" && a.role !== "admin") return NextResponse.json({ error: "Only owners and admins can export" }, { status: 403 });
   const { rows } = listQuery(a.crm, mod, a.role, listRecords(a.crm.id, mod.key), sp, { paged: false });
   const out = [
-    [...fields.map((f) => f.label), "Created", "Updated", "Created by"],
-    ...rows.map((r) => [...fields.map((f) => cell(a.crm, f, r)), r.createdAt, r.updatedAt, r.createdBy]),
+    [...fields.map((f) => f.label), "Owner", "Created", "Updated", "Created by"],
+    ...rows.map((r) => [...fields.map((f) => cell(a.crm, f, r)), r.owner ?? r.createdBy, r.createdAt, r.updatedAt, r.createdBy]),
   ];
   await audit(a.crm.id, a.user.email, "data.exported_csv", mod.key, { records: rows.length });
   return csv(toCsv(out), `${a.crm.slug}-${mod.key}-${day}.csv`);
@@ -42,7 +42,8 @@ function cell(crm: Crm, f: Field, r: CrmRecord): string | number {
   const v = r.data[f.key];
   if (v == null || v === "") return "";
   if (f.type === "checkbox") return v ? "Yes" : "No";
-  if ((f.type === "number" || f.type === "currency") && typeof v === "number") return v;
+  if ((f.type === "number" || f.type === "currency" || f.type === "rating") && typeof v === "number") return v;
+  if (f.type === "multiselect" && Array.isArray(v)) return v.join("; ");
   if (f.type === "relation" && f.relation) {
     const tm = moduleOf(crm, f.relation);
     const target = tm && listRecords(crm.id, tm.key).find((x) => x.id === v);

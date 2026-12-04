@@ -24,6 +24,9 @@ function sample(mod: Module, f: Field, i: number, first: boolean): string {
     case "date": return DATES[i];
     case "select": return f.options?.length ? f.options[i % f.options.length] : "—";
     case "checkbox": return i % 2 ? "—" : "✓";
+    case "multiselect": return f.options?.length ? f.options.slice(0, 1 + (i % 2)).join(", ") : "—";
+    case "rating": return "★".repeat(5 - (i % 3)) + "☆".repeat(i % 3);
+    case "user": return PEOPLE[(i + 1) % 4];
     case "url": return ["acme.com", "blueocean.in", "novalabs.io", "sunrise.co"][i];
     case "relation": return COMPANIES[i];
     case "longtext": return ["Called and shared the brochure", "Asked for a quote next week", "Visit booked for Friday", "Waiting on approval"][i];

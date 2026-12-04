@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { LayoutDashboard, Blocks, Globe, ShieldCheck, Users, ScrollText, CreditCard, Code2, Palette, Settings, Workflow } from "lucide-react";
+import { LayoutDashboard, Blocks, Globe, ShieldCheck, Users, ScrollText, CreditCard, Code2, Palette, Settings, Workflow, FileInput, Webhook } from "lucide-react";
 
 const TABS = [
   ["", "Overview", LayoutDashboard], ["/builder", "Builder", Blocks], ["/branding", "Branding", Palette], ["/domains", "Domains", Globe], ["/security", "Security", ShieldCheck],
-  ["/team", "Team", Users], ["/automations", "Automations", Workflow], ["/audit", "Audit log", ScrollText], ["/billing", "Plan & billing", CreditCard], ["/studio", "Code Studio", Code2], ["/general", "General", Settings],
+  ["/team", "Team", Users], ["/automations", "Automations", Workflow], ["/forms", "Forms", FileInput], ["/api", "API", Webhook], ["/audit", "Audit log", ScrollText], ["/billing", "Plan & billing", CreditCard], ["/studio", "Code Studio", Code2], ["/general", "General", Settings],
 ] as const;
 
 export function CrmTabs({ id }: { id: string }) {

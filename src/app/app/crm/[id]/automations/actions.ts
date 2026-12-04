@@ -4,8 +4,8 @@ import { requireCrmOwner } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { id, mutate, now, read } from "@/lib/db";
 import { teamEmails } from "@/lib/crm";
-import { MAX_RULES, ruleFields } from "@/lib/automations-core";
-import type { Automation } from "@/lib/types";
+import { DELAYS, MAX_RULES, conditionFields, ruleFields } from "@/lib/automations-core";
+import type { Automation, AutomationCondition } from "@/lib/types";
 
 type S = { error?: string; ok?: string } | undefined;
 const page = (crmId: string) => revalidatePath(`/app/crm/${crmId}/automations`);
@@ -36,12 +36,12 @@ export async function createAutomation(_: S, fd: FormData): Promise<S> {
     const body = get("taskBody");
     if (!body) return { error: "Describe the task to create." };
     const assignee = get("taskAssignee").toLowerCase();
-    if (assignee && !team.includes(assignee)) return { error: "Assign the task to someone on the team." };
+    if (assignee && assignee !== "__owner" && !team.includes(assignee)) return { error: "Assign the task to someone on the team." };
     const due = get("taskDue");
     action = { kind: "task", body: body.slice(0, 500), assignee: assignee || undefined, dueInDays: due === "" ? undefined : Math.min(365, Math.max(0, Number(due) || 0)) };
   } else if (kind === "notify") {
     const to = get("notifyTo").toLowerCase();
-    if (to !== "__actor" && !team.includes(to)) return { error: "Pick who to notify." };
+    if (to !== "__actor" && to !== "__owner" && !team.includes(to)) return { error: "Pick who to notify." };
     action = { kind: "notify", to, text: get("notifyText").slice(0, 300) };
   } else if (kind === "set") {
     const f = fields.find((x) => x.key === get("setField"));
@@ -52,8 +52,20 @@ export async function createAutomation(_: S, fd: FormData): Promise<S> {
     action = { kind: "set", field: f.key, value };
   } else return { error: "Pick what should happen." };
 
+  let conditions: AutomationCondition[] | undefined;
+  const cf = conditionFields(mod.fields).find((x) => x.key === get("condField"));
+  if (cf) {
+    const op = get("condOp") as AutomationCondition["op"];
+    if (!["is", "not", "empty", "filled"].includes(op)) return { error: "Pick how the condition compares." };
+    const value = get("condValue");
+    if ((op === "is" || op === "not") && !value) return { error: `Pick the ${cf.label} value for the condition.` };
+    conditions = [{ field: cf.key, op, value: op === "is" || op === "not" ? value : undefined }];
+  }
+  const delay = Number(get("delay")) || 0;
+  const delayMinutes = DELAYS.some(([m]) => m === delay) && delay > 0 ? delay : undefined;
+
   const name = get("name").slice(0, 80) || `${mod.singular}: ${trigger.kind === "created" ? "created" : "field changed"}`;
-  const rule: Automation = { id: id("aut_"), name, module: mod.key, enabled: true, trigger, action, createdBy: user.email, createdAt: now() };
+  const rule: Automation = { id: id("aut_"), name, module: mod.key, enabled: true, trigger, action, conditions, delayMinutes, createdBy: user.email, createdAt: now() };
   await mutate((db) => void ((db.automations ??= {})[crm.id] ??= []).push(rule));
   await audit(crm.id, user.email, "automation.created", rule.id, { name });
   page(crm.id);

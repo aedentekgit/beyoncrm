@@ -5,21 +5,24 @@ import { canSee, crmLocale, liveSchema, listRecords, money } from "@/lib/crm";
 import { todayIn } from "@/lib/format";
 import { read } from "@/lib/db";
 import { runtimeAccess } from "@/lib/runtime";
-import { byOption, createdSince, lastMonths, perMonth, taskStats, tasksByAssignee } from "@/lib/reports-core";
+import { RANGES, byOption, createdSince, lastMonths, perMonth, rangeOf, taskStats, tasksByAssignee } from "@/lib/reports-core";
+import { buttonClass } from "@/components/ui";
+import { Download } from "lucide-react";
 import { Blocked, RuntimeShell } from "@/components/runtime-shell";
 import { Icon } from "@/components/icon";
 
 export const metadata = { title: "Reports" };
 
-const MONTHS = 6;
-
 function Bar({ pct, color }: { pct: number; color: string }) {
   return <div className="h-2 rounded-full bg-paper overflow-hidden"><div className="h-full rounded-full" style={{ width: `${pct > 0 ? Math.max(pct, 2) : 0}%`, background: color }} /></div>;
 }
 
-export default async function Reports({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ m?: string }> }) {
+export default async function Reports({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ m?: string; range?: string }> }) {
   const { slug } = await params;
-  const { m } = await searchParams;
+  const { m, range: r } = await searchParams;
+  const range = rangeOf(r);
+  const R = RANGES[range];
+  const MONTHS = R.months;
   const a = await runtimeAccess(slug, "/reports");
   if (!a.ok) return <Blocked reason={a.reason} name={a.crm?.name} />;
   const { crm, base, role } = a;
@@ -27,7 +30,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const mod = mods.find((x) => x.key === m) ?? mods[0];
   const loc = crmLocale(crm);
   const today = todayIn(loc.timeZone);
-  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const since = new Date(Date.now() - R.days * 864e5).toISOString();
   const db = read();
   const acts = db.activities[crm.id] ?? [];
   const names = new Map(db.users.map((u) => [u.email.toLowerCase(), u.name]));
@@ -36,9 +39,9 @@ export default async function Reports({ params, searchParams }: { params: Promis
   const tasks = taskStats(acts, today, since);
   const kpis: [string, string | number, string?][] = [
     ["Records", all.length],
-    ["Added in the last 30 days", createdSince(all, since)],
+    [`Added · ${R.label.toLowerCase()}`, createdSince(all, since)],
     ["Open tasks", tasks.open, tasks.overdue ? `${tasks.overdue} overdue` : undefined],
-    ["Tasks completed (30 days)", tasks.doneRecently, `${tasks.rate}% of all tasks done`],
+    [`Tasks done · ${R.label.toLowerCase()}`, tasks.doneRecently, `${tasks.rate}% of all tasks done`],
   ];
 
   const recs = mod ? listRecords(crm.id, mod.key) : [];
@@ -54,7 +57,20 @@ export default async function Reports({ params, searchParams }: { params: Promis
     <RuntimeShell a={a} active="__reports">
       <div className="max-w-6xl mx-auto px-4 sm:px-8 py-10">
         <div className="eyebrow">Reports</div>
-        <h1 className="text-[28px] font-semibold tracking-[-0.02em] mt-2">How {crm.name} is doing</h1>
+        <div className="flex flex-wrap items-end gap-3 mt-2">
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em]">How {crm.name} is doing</h1>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <nav aria-label="Period" className="flex rounded-[10px] border border-line-strong bg-white p-0.5">
+              {(Object.keys(RANGES) as (keyof typeof RANGES)[]).map((k) => (
+                <Link key={k} href={`${base}/reports?${new URLSearchParams({ ...(mod ? { m: mod.key } : {}), range: k })}`} aria-current={k === range ? "page" : undefined}
+                  className={clsx("h-8 px-2.5 rounded-lg grid place-items-center text-[13px] whitespace-nowrap", k === range ? "bg-ink text-white" : "text-muted hover:text-ink")}>
+                  {RANGES[k].label.replace("Last ", "")}
+                </Link>
+              ))}
+            </nav>
+            {mod && <a href={`${base}/reports/csv?${new URLSearchParams({ m: mod.key, range })}`} className={buttonClass("secondary", "sm")}><Download className="size-3.5" /> Export CSV</a>}
+          </div>
+        </div>
 
         <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {kpis.map(([label, v, sub]) => (
@@ -69,7 +85,7 @@ export default async function Reports({ params, searchParams }: { params: Promis
         {mods.length > 1 && (
           <nav aria-label="Module" className="mt-8 flex flex-wrap gap-1.5">
             {mods.map((x) => (
-              <Link key={x.key} href={`${base}/reports?m=${x.key}`} aria-current={x.key === mod?.key ? "page" : undefined}
+              <Link key={x.key} href={`${base}/reports?${new URLSearchParams({ m: x.key, range })}`} aria-current={x.key === mod?.key ? "page" : undefined}
                 className={clsx("h-8 px-3 rounded-full text-[13px] inline-flex items-center gap-1.5 border transition-colors", x.key === mod?.key ? "bg-ink text-white border-ink" : "bg-white border-line text-ink-2 hover:bg-paper")}>
                 <Icon name={x.icon} className="size-3.5" /> {x.name}
               </Link>

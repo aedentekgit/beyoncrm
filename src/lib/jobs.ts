@@ -4,6 +4,7 @@ import path from "node:path";
 import { DATA_DIR, DB_FILE, mutate, read } from "./db";
 import { notify } from "./notify";
 import { applyRetention } from "./retention";
+import { runQueue } from "./automations";
 import { crmLocale, recordTitle } from "./crm";
 import { formatDay, todayIn } from "./format";
 import { backupName, backupsToPrune, dueReminders } from "./jobs-core";
@@ -25,6 +26,8 @@ export function startJobs() {
   const run = () => void runJobs().catch((e) => console.error("[jobs]", e));
   setTimeout(run, 30_000).unref?.();
   setInterval(run, HOUR).unref?.();
+  // Delayed automations are checked every minute.
+  setInterval(() => void runQueue().catch((e) => console.error("[jobs] queue", e)), 60_000).unref?.();
 }
 
 export async function runJobs() {

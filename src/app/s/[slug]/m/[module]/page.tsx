@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Columns3, Download, Plus, Search, Table2, Upload, X } from "lucide-react";
 import clsx from "clsx";
-import { CONSENT_SOURCES, canSee, crmLocale, display, listRecords, moduleOf, recordTitle, tracksConsent, visibleFields } from "@/lib/crm";
+import { CONSENT_SOURCES, canSee, crmLocale, display, listRecords, moduleOf, recordTitle, teamMembers, tracksConsent, visibleFields } from "@/lib/crm";
+import { dedupeFields } from "@/lib/records-core";
 import { read } from "@/lib/db";
 import { filterableFields, listQuery, NONE, PAGE_SIZE, sortableFields, viewQuery, withParams } from "@/lib/records";
 import { canEdit, runtimeAccess } from "@/lib/runtime";
@@ -53,8 +54,13 @@ export default async function ModulePage({ params, searchParams }: { params: Pro
     value: res.filters[f.key],
     options: f.type === "checkbox" ? [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]
       : f.type === "select" ? [...(f.options ?? []).map((o) => ({ value: o, label: o })), { value: NONE, label: "(empty)" }]
+      : f.type === "multiselect" ? (f.options ?? []).map((o) => ({ value: o, label: o }))
+      : f.type === "rating" ? [5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} star${n === 1 ? "" : "s"}` }))
+      : f.type === "user" ? [...teamMembers(crm).map((t) => ({ value: t.email, label: t.name })), { value: NONE, label: "(empty)" }]
       : [...relationOptions(crm, f.relation), { value: NONE, label: "(empty)" }],
   }));
+  // Owner: whose records these are (defaults to whoever created them).
+  filters.push({ key: "_owner", label: "Owner", value: res.filters._owner, options: teamMembers(crm).map((t) => ({ value: t.email, label: t.email === user.email.toLowerCase() ? `${t.name} (me)` : t.name })) });
 
   // Saved views: mine plus shared ones.
   const views = read().views
@@ -114,7 +120,7 @@ export default async function ModulePage({ params, searchParams }: { params: Pro
         {sp.new && editable && (
           <div className="card p-6 mb-6 max-w-3xl">
             <div className="flex items-center justify-between mb-5"><div className="font-semibold">New {mod.singular.toLowerCase()}</div><Link href={withParams(href, listParams, {})} aria-label="Close"><X className="size-4 text-muted" /></Link></div>
-            <RecordForm fields={fields} relations={relations} values={newDefaults} action={createRecord.bind(null, slug, mod.key)} submit={`Create ${mod.singular.toLowerCase()}`}
+            <RecordForm fields={fields} relations={relations} values={newDefaults} team={teamMembers(crm)} action={createRecord.bind(null, slug, mod.key)} submit={`Create ${mod.singular.toLowerCase()}`}
               consent={tracksConsent(crm, mod) ? { current: null, sources: CONSENT_SOURCES } : undefined} />
           </div>
         )}
@@ -131,6 +137,12 @@ export default async function ModulePage({ params, searchParams }: { params: Pro
               <a href={`${href}/csv?template=1`} className="text-brand underline underline-offset-2">Download a template</a>
             </p>
             <ActionForm action={importCsv.bind(null, slug, mod.key)} submit="Import records" inline>
+              {dedupeFields(mod).length > 0 && (
+                <label className="w-full inline-flex items-center gap-2 text-sm text-ink-2 mb-1">
+                  <input type="checkbox" name="skipDuplicates" defaultChecked className="size-4 accent-[var(--crm,#3355ff)]" />
+                  Skip rows whose {dedupeFields(mod).map((f) => f.label.toLowerCase()).join(" or ")} is already in {mod.name.toLowerCase()}
+                </label>
+              )}
               <input type="file" name="file" accept=".csv,text/csv" required
                 className="block text-sm text-ink-2 file:mr-3 file:h-10 file:px-4 file:rounded-[10px] file:border file:border-line-strong file:bg-white file:text-sm file:font-medium hover:file:bg-paper file:cursor-pointer" />
             </ActionForm>

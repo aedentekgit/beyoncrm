@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byOption, createdSince, lastMonths, perMonth, taskStats, tasksByAssignee } from "../src/lib/reports-core.ts";
+import { byOption, createdSince, lastMonths, monthGrid, perMonth, rangeOf, shiftMonth, taskStats, tasksByAssignee, validMonth } from "../src/lib/reports-core.ts";
 import type { Activity, CrmRecord } from "../src/lib/types.ts";
 
 // Reports aggregation (src/lib/reports-core.ts). Run: npm test
@@ -38,4 +38,17 @@ test("task stats and per-person table", () => {
   assert.deepEqual(tasksByAssignee(list, "2026-12-04"), [
     { who: "a", open: 2, overdue: 1, done: 0 }, { who: "b", open: 0, overdue: 0, done: 1 }, { who: "", open: 0, overdue: 0, done: 1 },
   ]);
+});
+
+test("calendar weeks start on Monday and cover the whole month", () => {
+  const w = monthGrid("2026-12");
+  assert.equal(w[0][0], "2026-11-30");
+  assert.equal(w.at(-1)!.at(-1), "2027-01-03");
+  assert.ok(w.every((x) => x.length === 7));
+  assert.equal(monthGrid("2027-02").length, 4, "Feb 2027 starts on a Monday and fits 4 weeks");
+  assert.equal(monthGrid("2026-02").length, 5);
+  assert.equal(shiftMonth("2026-12", 1), "2027-01");
+  assert.equal(shiftMonth("2026-01", -1), "2025-12");
+  assert.equal(validMonth("2026-13"), undefined);
+  assert.equal(rangeOf("nope"), "6m");
 });

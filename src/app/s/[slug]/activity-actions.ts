@@ -7,6 +7,8 @@ import { id, mutate, now, read } from "@/lib/db";
 import { crmLocale, listRecords, moduleOf, recordTitle, teamEmails } from "@/lib/crm";
 import { formatDay } from "@/lib/format";
 import { notify } from "@/lib/notify";
+import { mailEnabled, sendMail } from "@/lib/mail";
+import { decryptField } from "@/lib/crypto";
 import { plan } from "@/lib/plans";
 import { filePath } from "@/lib/records";
 import { canEdit, runtimeAccess } from "@/lib/runtime";
@@ -28,6 +30,35 @@ async function onRecord(slug: string, moduleKey: string, rid: string, edit = tru
 }
 
 const refresh = () => revalidatePath("/s/[slug]", "layout");
+
+// ---- Email ---------------------------------------------------------------------------------
+
+const EMAILS_PER_HOUR = 50;
+
+/** Sends an email to the record's contact through the platform's mail service and logs it on the record. */
+export async function sendRecordEmail(slug: string, moduleKey: string, rid: string, _: S, fd: FormData): Promise<S> {
+  const { crm, user, mod, rec } = await onRecord(slug, moduleKey, rid);
+  const emailFields = mod.fields.filter((f) => f.type === "email");
+  const choices = emailFields.map((f) => decryptField(crm.id, rec.data[f.key]).trim().toLowerCase()).filter(Boolean);
+  const to = String(fd.get("to") || "").trim().toLowerCase();
+  const subject = String(fd.get("subject") || "").trim();
+  const body = String(fd.get("body") || "").trim();
+  if (!choices.includes(to)) return { error: "Send to an email address saved on this record." };
+  if (!subject) return { error: "Add a subject." };
+  if (!body) return { error: "Write the email first." };
+  if (subject.length > 200 || body.length > 20_000) return { error: "That email is too long." };
+  if (!mailEnabled()) return { error: "Email isn't set up on this BeyonCRM server yet. Ask the platform admin to add a Resend key." };
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  const recent = (read().activities[crm.id] ?? []).filter((a) => a.kind === "email" && a.by === user.email && a.at >= hourAgo).length;
+  if (recent >= EMAILS_PER_HOUR) return { error: `You can send up to ${EMAILS_PER_HOUR} emails an hour from the CRM.` };
+  const r = await sendMail({ to, subject, text: body, replyTo: user.email, fromName: `${user.name} via ${crm.name}` });
+  if (!r.sent) return { error: r.error ? `The email wasn't sent: ${r.error}` : "The email wasn't sent. Try again." };
+  const log: Activity = { id: id("act_"), module: mod.key, recordId: rid, kind: "email", to, subject, body: body.slice(0, 20_000), by: user.email, at: now() };
+  await mutate((db) => void (db.activities[crm.id] ??= []).push(log));
+  await audit(crm.id, user.email, "email.sent", `${mod.key}/${rid}`, { to });
+  refresh();
+  return { ok: `Sent to ${to}. Replies go to ${user.email}.` };
+}
 
 // ---- Notes and tasks ---------------------------------------------------------------------
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, fillTemplate, matchingRules, ruleFields } from "../src/lib/automations-core.ts";
+import { addDays, conditionHolds, fillTemplate, matchingRules, ruleFields } from "../src/lib/automations-core.ts";
 import type { Automation, Field } from "../src/lib/types.ts";
 
 // Automation rule matching (src/lib/automations-core.ts). Run: npm test
@@ -36,4 +36,15 @@ test("templates and due dates", () => {
 test("rules can't watch or set encrypted, relation or long text fields", () => {
   const f = (key: string, type: Field["type"], sensitive = false): Field => ({ id: key, key, label: key, type, sensitive });
   assert.deepEqual(ruleFields([f("a", "text"), f("b", "text", true), f("c", "relation"), f("d", "longtext"), f("e", "select")]).map((x) => x.key), ["a", "e"]);
+});
+
+test("conditions must hold on the record after the change", () => {
+  const r = rule({ id: "big", trigger: { kind: "field", field: "stage", value: "Won" }, conditions: [{ field: "region", op: "is", value: "South" }] });
+  const run = (after: Record<string, unknown>) => matchingRules([r], "deals", { kind: "changed", before: { stage: "New" }, after }).length;
+  assert.equal(run({ stage: "Won", region: "South" }), 1);
+  assert.equal(run({ stage: "Won", region: "North" }), 0);
+  assert.equal(conditionHolds({ field: "tags", op: "is", value: "VIP" }, { tags: ["VIP", "New"] }), true);
+  assert.equal(conditionHolds({ field: "tags", op: "not", value: "VIP" }, { tags: ["New"] }), true);
+  assert.equal(conditionHolds({ field: "x", op: "empty" }, { x: "" }), true);
+  assert.equal(conditionHolds({ field: "x", op: "filled" }, { x: false }), true, "a ticked-off checkbox is a value");
 });

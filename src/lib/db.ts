@@ -15,7 +15,7 @@ import type { Database } from "./types";
 export const DATA_DIR = process.env.BEYONCRM_DATA_DIR || path.join(process.cwd(), "data");
 export const DB_FILE = path.join(DATA_DIR, "beyoncrm.json");
 
-const empty = (): Database => ({ users: [], sessions: [], crms: [], records: {}, audit: [], tokens: [], activities: {}, files: [], notifications: [], views: [], settings: {}, throttle: {}, automations: {} });
+const empty = (): Database => ({ users: [], sessions: [], crms: [], records: {}, audit: [], tokens: [], activities: {}, files: [], notifications: [], views: [], settings: {}, throttle: {}, automations: {}, queue: [] });
 
 /** Uploaded files live next to the data file, one folder per CRM. */
 export const FILES_DIR = path.join(DATA_DIR, "files");

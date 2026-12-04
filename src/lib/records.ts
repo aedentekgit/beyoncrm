@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FILES_DIR } from "./db";
 import { display, visibleFields, type Role } from "./crm";
+import { ownerOf } from "./records-core";
 import type { Crm, CrmRecord, Database, Field, Module } from "./types";
 
 // ---- Files on disk -----------------------------------------------------------------
@@ -36,7 +37,7 @@ export type ListParams = Record<string, string | undefined>;
 
 /** Fields a list can be filtered by: visible, not encrypted, and with a small set of values. */
 export function filterableFields(mod: Module, role: Role): Field[] {
-  return visibleFields(mod, role).filter((f) => !f.sensitive && (f.type === "select" || f.type === "checkbox" || f.type === "relation"));
+  return visibleFields(mod, role).filter((f) => !f.sensitive && ["select", "checkbox", "relation", "multiselect", "user", "rating"].includes(f.type));
 }
 
 /** Fields a list can be sorted by. Encrypted fields are left out: sorting would hint at their values. */
@@ -50,6 +51,8 @@ function matches(r: CrmRecord, f: Field, want: string) {
   const v = r.data[f.key];
   if (want === NONE) return f.type === "checkbox" ? v !== true : isEmpty(v);
   if (f.type === "checkbox") return want === "yes" ? v === true : v !== true;
+  if (f.type === "multiselect") return Array.isArray(v) && v.includes(want);
+  if (f.type === "rating") return String(v) === want;
   return v === want;
 }
 
@@ -79,6 +82,9 @@ export function listQuery(crm: Crm, mod: Module, role: Role, all: CrmRecord[], s
   }
 
   let recs = all.filter((r) => filterBy.every((f) => !filters[f.key] || matches(r, f, filters[f.key])));
+  // ?f__owner=<email>: records this teammate owns.
+  const owner = sp.f__owner?.toLowerCase();
+  if (owner) { filters._owner = owner; recs = recs.filter((r) => ownerOf(r) === owner); }
   if (ql) recs = recs.filter((r) => searchable.some((f) => display(crm, mod, r, f.key).toLowerCase().includes(ql)));
 
   const dir: "asc" | "desc" = sp.dir === "desc" ? "desc" : "asc";

@@ -17,7 +17,12 @@ const config: NextConfig = {
   // Record attachments (10 MB) and CSV imports (5 MB) are uploaded through server actions.
   experimental: { serverActions: { bodySizeLimit: "12mb" } },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // Web forms (/f/…) may be embedded on the customer's own site; every other page refuses framing.
+    const embeddable = [...securityHeaders.filter((h) => h.key !== "X-Frame-Options"), { key: "Content-Security-Policy", value: "frame-ancestors *" }];
+    return [
+      { source: "/((?!f/).*)", headers: securityHeaders },
+      { source: "/f/:path*", headers: embeddable },
+    ];
   },
 };
 

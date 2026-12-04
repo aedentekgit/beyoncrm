@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, Bell, LayoutDashboard, Lock, Search, ShieldAlert } from "lucide-react";
+import { BarChart3, Bell, CalendarDays, LayoutDashboard, Lock, Search, ShieldAlert } from "lucide-react";
 import clsx from "clsx";
 import { liveSchema } from "@/lib/crm";
 import { read } from "@/lib/db";
@@ -34,6 +34,7 @@ export function RuntimeShell({ a, active, children }: { a: Extract<Access, { ok:
         </form>
         <nav className="flex-1 px-2.5 py-2 text-[14px] max-md:flex max-md:overflow-x-auto md:space-y-0.5 md:overflow-y-auto">
           <Link href={base || "/"} className={item(!active)}><LayoutDashboard className="size-4" /> Dashboard</Link>
+          <Link href={`${base}/calendar`} className={item(active === "__calendar")}><CalendarDays className="size-4" /> Calendar</Link>
           <Link href={`${base}/reports`} className={item(active === "__reports")}><BarChart3 className="size-4" /> Reports</Link>
           <Link href={`${base}/search`} className={clsx(item(active === "__search"), "md:hidden")}><Search className="size-4" /> Search</Link>
           <Link href={`${base}/notifications`} className={item(active === "__notifications")}>

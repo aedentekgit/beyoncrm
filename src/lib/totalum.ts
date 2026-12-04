@@ -52,6 +52,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<{ 
 /** A message safe to show a customer; the platform's own account problems stay vague on purpose. */
 export function friendlyError(e: unknown): string {
   if (!(e instanceof TotalumError)) return "Something went wrong. Try again.";
+  // The customer sees a vague message; the server log keeps Totalum's real reason for the platform owner.
+  console.warn(`[totalum] ${e.status} ${e.code ?? "no code"}: ${e.message}`);
   switch (e.code) {
     case "NOT_CONFIGURED": return "Code Studio isn't switched on yet. Contact support.";
     case "INSUFFICIENT_CREDITS": case "VCAAS_INSUFFICIENT_CREDITS": case "MAX_PROJECTS_REACHED":

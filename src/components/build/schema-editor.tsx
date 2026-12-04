@@ -11,6 +11,7 @@ export const FIELD_TYPES: { v: FieldType; l: string }[] = [
   { v: "text", l: "Text" }, { v: "longtext", l: "Long text" }, { v: "email", l: "Email" }, { v: "phone", l: "Phone" },
   { v: "number", l: "Number" }, { v: "currency", l: "Money" }, { v: "date", l: "Date" }, { v: "select", l: "Choice" },
   { v: "checkbox", l: "Yes / no" }, { v: "url", l: "Link" }, { v: "relation", l: "Link to record" },
+  { v: "multiselect", l: "Multiple choice" }, { v: "rating", l: "Rating (1–5)" }, { v: "user", l: "Teammate" },
 ];
 export const COLORS = ["#3355FF", "#0F9D7A", "#E2552D", "#7C4DFF", "#D9A400", "#0B0D12", "#E0457B", "#0891B2"];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -145,7 +146,7 @@ export function SchemaEditor({ schema, savedKeys, update, sel, setSel, limit, pl
                     <select className="field !h-9 !w-[140px]" value={f.type} aria-label="Field type"
                       onChange={(e) => updField(f.id, {
                         type: e.target.value as FieldType,
-                        options: e.target.value === "select" ? f.options ?? ["Option 1", "Option 2"] : undefined,
+                        options: e.target.value === "select" || e.target.value === "multiselect" ? f.options ?? ["Option 1", "Option 2"] : undefined,
                         relation: e.target.value === "relation" ? schema.modules.find((m) => m.id !== mod.id)?.key : undefined,
                         ...(ENCRYPTABLE.has(e.target.value) ? {} : { sensitive: false }),
                       })}>
@@ -171,7 +172,7 @@ export function SchemaEditor({ schema, savedKeys, update, sel, setSel, limit, pl
                       </select>
                     )}
                   </div>
-                  {f.type === "select" && (
+                  {(f.type === "select" || f.type === "multiselect") && (
                     <input className="field !h-9 text-[13px] mt-2" value={(f.options ?? []).join(", ")} placeholder="Choices, separated by commas" aria-label={`${f.label} choices`}
                       onChange={(e) => updField(f.id, { options: e.target.value.split(",").map((s) => s.trimStart()).filter((s, idx, arr) => s || idx === arr.length - 1) })}
                       onBlur={(e) => updField(f.id, { options: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />

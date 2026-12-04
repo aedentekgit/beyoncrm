@@ -17,6 +17,8 @@ export interface Plan {
   aiBuilder: boolean;
   codeStudio: boolean;
   dataResidency: boolean;
+  /** REST API keys and outgoing webhooks. */
+  api: boolean;
   features: string[];
 }
 
@@ -37,6 +39,7 @@ export const PLANS: Plan[] = [
     aiBuilder: true,
     codeStudio: false,
     dataResidency: false,
+    api: false,
     features: ["Build with the AI builder and templates", "Up to 3 modules, saved as a draft", "Live preview of your CRM", "Publish on any paid plan"],
   },
   {
@@ -54,6 +57,7 @@ export const PLANS: Plan[] = [
     aiBuilder: true,
     codeStudio: false,
     dataResidency: false,
+    api: false,
     features: ["Publish your CRM live", "Your own domain with SSL", "10 modules, 10k records", "5 seats", "Security pack: audit log, enforced MFA, session limits", "Daily backups"],
   },
   {
@@ -71,7 +75,8 @@ export const PLANS: Plan[] = [
     aiBuilder: true,
     codeStudio: true,
     dataResidency: false,
-    features: ["Everything in Starter", "50 modules, 100k records", "25 seats", "IP allowlist", "Code Studio: 3 custom apps", "Own database"],
+    api: true,
+    features: ["Everything in Starter", "50 modules, 100k records", "25 seats", "IP allowlist", "Code Studio: 3 custom apps", "REST API and webhooks", "Own database"],
   },
   {
     id: "business",
@@ -88,6 +93,7 @@ export const PLANS: Plan[] = [
     aiBuilder: true,
     codeStudio: true,
     dataResidency: true,
+    api: true,
     features: ["Everything in Pro", "Dedicated server and database", "Data residency: EU, US or India", "99.9% uptime SLA", "Priority support"],
   },
 ];

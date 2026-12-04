@@ -11,7 +11,13 @@ export type FieldType =
   | "select"
   | "checkbox"
   | "url"
-  | "relation";
+  | "relation"
+  /** Several of the options (stored as a string array). */
+  | "multiselect"
+  /** 1 to 5 stars. */
+  | "rating"
+  /** A teammate on this CRM (stored as their email). */
+  | "user";
 
 export interface Field {
   id: string;
@@ -130,10 +136,59 @@ export interface Crm {
    * plan and billing, and its address forwards to the app. Missing or "quick": the CRM runs in BeyonCRM.
    */
   kind?: "quick" | "custom";
+  /** Public web forms that create records (see /f/[formId]). */
+  forms?: WebForm[];
+  /** REST API keys (only the SHA-256 of each key is kept). */
+  apiKeys?: ApiKey[];
+  /** URLs told about record changes. */
+  webhooks?: Webhook[];
   /** The Custom CRM's app (kind "custom" only). */
   app?: StudioApp;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface WebForm {
+  /** Also the public address: /f/<id>. */
+  id: string;
+  module: string;
+  title: string;
+  intro?: string;
+  /** Field keys shown, in order. */
+  fields: string[];
+  submitLabel: string;
+  successMessage: string;
+  /** Teammate who owns new records and is notified. */
+  owner: string;
+  enabled: boolean;
+  submissions?: number;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  /** First characters of the key, to recognise it in the list. */
+  prefix: string;
+  hash: string;
+  createdAt: string;
+  createdBy: string;
+  lastUsedAt?: string;
+}
+
+export type WebhookEvent = "record.created" | "record.updated" | "record.deleted";
+
+export interface Webhook {
+  id: string;
+  url: string;
+  events: WebhookEvent[];
+  /** Signs each delivery (HMAC-SHA256), shown once to the owner. */
+  secret: string;
+  enabled: boolean;
+  lastStatus?: number | "error";
+  lastAt?: string;
+  createdAt: string;
 }
 
 /** One line in the AI builder chat. tone "upgrade" shows an upgrade button with the message. */
@@ -185,8 +240,11 @@ export interface Activity {
   id: string;
   module: string;
   recordId: string;
-  kind: "note" | "task";
+  kind: "note" | "task" | "email";
   body: string;
+  /** Emails only: recipient and subject. */
+  to?: string;
+  subject?: string;
   /** Tasks only: due date (YYYY-MM-DD), assignee email, completion. */
   due?: string;
   assignee?: string;
@@ -253,6 +311,8 @@ export interface CrmRecord {
   createdAt: string;
   updatedAt: string;
   createdBy: string;
+  /** The teammate responsible for this record (email). Missing = whoever created it. */
+  owner?: string;
   /** Consent tracking (CRM security setting): when and how this person agreed to be contacted. */
   consent?: { at: string; source: string; by: string };
 }
@@ -285,6 +345,24 @@ export interface Database {
   throttle: Record<string, { n: number; until: number }>;
   /** Automation rules per CRM id (see lib/automations). */
   automations: Record<string, Automation[]>;
+  /** Delayed automation runs, oldest first (see lib/jobs). */
+  queue: QueuedRun[];
+}
+
+export interface AutomationCondition {
+  field: string;
+  op: "is" | "not" | "empty" | "filled";
+  value?: string;
+}
+
+export interface QueuedRun {
+  id: string;
+  crmId: string;
+  ruleId: string;
+  module: string;
+  recordId: string;
+  actor: string;
+  runAt: string;
 }
 
 /** "When this happens in a module, do that." Runs on record changes in the hosted CRM. */
@@ -296,9 +374,13 @@ export interface Automation {
   trigger:
     | { kind: "created" }
     | { kind: "field"; field: string; /** Empty = any change. */ value?: string };
+  /** All must hold (on the record after the change) for the rule to run. */
+  conditions?: AutomationCondition[];
+  /** Wait this long before acting; the conditions are checked again then. */
+  delayMinutes?: number;
   action:
-    | { kind: "task"; body: string; /** Empty = the person who made the change. */ assignee?: string; dueInDays?: number }
-    | { kind: "notify"; to: string; text: string }
+    | { kind: "task"; body: string; /** Empty = the person who made the change; "__owner" = the record's owner. */ assignee?: string; dueInDays?: number }
+    | { kind: "notify"; /** An email, "__actor" or "__owner". */ to: string; text: string }
     | { kind: "set"; field: string; value: string };
   runs?: number;
   lastRunAt?: string;

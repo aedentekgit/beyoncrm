@@ -16,6 +16,17 @@ export interface Mail {
   subject: string;
   /** Plain text body. Lines are turned into simple HTML; a line that is only a URL becomes a button. */
   text: string;
+  /** Replies go here (e.g. the teammate who wrote the email). */
+  replyTo?: string;
+  /** Display name for the sender; the address stays MAIL_FROM's. */
+  fromName?: string;
+}
+
+/** MAIL_FROM with another display name: "Asha via Acme CRM <no-reply@…>". */
+function fromWith(from: string, name?: string) {
+  if (!name) return from;
+  const addr = from.match(/<([^>]+)>/)?.[1] ?? from.trim();
+  return `${name.replace(/["<>\r\n]/g, "").slice(0, 80)} <${addr}>`;
 }
 
 export async function sendMail(m: Mail): Promise<{ sent: boolean; error?: string }> {
@@ -30,7 +41,8 @@ export async function sendMail(m: Mail): Promise<{ sent: boolean; error?: string
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: config("MAIL_FROM") || "BeyonCRM <no-reply@beyoncrm.app>",
+        from: fromWith(config("MAIL_FROM") || "BeyonCRM <no-reply@beyoncrm.app>", m.fromName),
+        ...(m.replyTo && { reply_to: [m.replyTo] }),
         to: [m.to],
         subject: m.subject,
         text: m.text,

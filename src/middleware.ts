@@ -4,7 +4,7 @@ const ROOT = process.env.BEYONCRM_ROOT_DOMAIN || "beyoncrm.app";
 const APP_HOSTS = new Set(
   (process.env.BEYONCRM_APP_HOSTS || `localhost,127.0.0.1,${ROOT},www.${ROOT},app.${ROOT}`).split(",").map((h) => h.trim().toLowerCase()),
 );
-const PASSTHROUGH = /^\/(_next|api|signup|login\/mfa|forgot|reset|verify|pay|app|build|favicon|robots)/;
+const PASSTHROUGH = /^\/(_next|api|signup|login\/mfa|forgot|reset|verify|pay|app|build|favicon|robots|f\/)/;
 
 /**
  * Tenant routing. The platform answers on APP_HOSTS. Any other host is a tenant CRM:

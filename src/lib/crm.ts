@@ -4,6 +4,7 @@ import { id, mutate, now, read } from "./db";
 import { decryptField, encryptField, isEncrypted, mask, randomToken } from "./crypto";
 import { ENCRYPTABLE, slugify } from "./templates";
 import { DEFAULT_LOCALE, formatDay, formatMoney, type Locale } from "./format";
+import { RATING_MAX, splitMulti } from "./records-core";
 import type { Crm, CrmRecord, CrmSchema, Field, Module, SecuritySettings, User } from "./types";
 
 export const PLATFORM_DOMAIN = process.env.BEYONCRM_ROOT_DOMAIN || "beyoncrm.app";
@@ -34,7 +35,7 @@ export function sanitizeSchema(schema: CrmSchema): CrmSchema {
       if (f.sensitive && !ENCRYPTABLE.has(f.type)) f.sensitive = false;
       if (f.type === "relation" && (!f.relation || !moduleKeys.has(f.relation))) { f.type = "text"; delete f.relation; }
       if (f.type !== "relation") delete f.relation;
-      if (f.type === "select") f.options = (f.options ?? []).map((o) => o.trim()).filter((o, i, a) => o && a.indexOf(o) === i);
+      if (f.type === "select" || f.type === "multiselect") f.options = (f.options ?? []).map((o) => o.trim()).filter((o, i, a) => o && a.indexOf(o) === i);
       else delete f.options;
       if (f.visibleTo !== "editors" && f.visibleTo !== "admins") delete f.visibleTo;
     }
@@ -66,6 +67,12 @@ export const getCrm = (crmId: string) => read().crms.find((c) => c.id === crmId)
 export function teamEmails(crm: Crm): string[] {
   const owner = read().users.find((u) => u.id === crm.ownerId)?.email;
   return [...new Set([owner, ...crm.members.map((m) => m.email)].filter(Boolean).map((e) => e!.toLowerCase()))];
+}
+
+/** The team with display names, for pickers. */
+export function teamMembers(crm: Crm): { email: string; name: string }[] {
+  const users = read().users;
+  return teamEmails(crm).map((email) => ({ email, name: users.find((u) => u.email.toLowerCase() === email)?.name || email }));
 }
 
 export function crmBySlug(slug: string) {
@@ -171,6 +178,13 @@ export function coerce(crm: Crm, mod: Module, input: Record<string, string>, fie
       data[fl.key] = raw === "on" || raw === "true";
       continue;
     }
+    if (fl.type === "multiselect") {
+      const { values, bad } = splitMulti(raw, fl.options);
+      if (bad.length) errors[fl.key] = `“${bad[0]}” isn't one of the ${fl.label} options`;
+      else if (!values.length && fl.required) errors[fl.key] = `${fl.label} is required`;
+      if (values.length) data[fl.key] = values;
+      continue;
+    }
     if (!raw) {
       if (fl.required) errors[fl.key] = `${fl.label} is required`;
       continue;
@@ -183,6 +197,14 @@ export function coerce(crm: Crm, mod: Module, input: Record<string, string>, fie
     } else if (fl.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) errors[fl.key] = "Enter a valid email";
     else if (fl.type === "url" && !/^https?:\/\//i.test(raw)) v = `https://${raw}`;
     else if (fl.type === "select" && fl.options && !fl.options.includes(raw)) errors[fl.key] = `Pick one of the ${fl.label} options`;
+    else if (fl.type === "rating") {
+      const n = Math.round(Number(raw));
+      if (!(n >= 1 && n <= RATING_MAX)) errors[fl.key] = `${fl.label} must be 1 to ${RATING_MAX}`;
+      v = n;
+    } else if (fl.type === "user") {
+      v = raw.toLowerCase();
+      if (!teamEmails(crm).includes(v as string)) errors[fl.key] = `${fl.label} must be someone on this CRM's team`;
+    }
     if (fl.sensitive && ENCRYPTABLE.has(fl.type) && typeof v === "string") v = encryptField(crm.id, v);
     data[fl.key] = v;
   }
@@ -201,6 +223,9 @@ export function display(crm: Crm, mod: Module, rec: CrmRecord, key: string, opts
   }
   if (fl?.type === "currency" && typeof v === "number") return formatMoney(v, loc.currency);
   if (fl?.type === "checkbox") return v ? "Yes" : "No";
+  if (fl?.type === "multiselect") return Array.isArray(v) ? v.join(", ") : String(v);
+  if (fl?.type === "rating" && typeof v === "number") return "★".repeat(v) + "☆".repeat(Math.max(0, RATING_MAX - v));
+  if (fl?.type === "user" && typeof v === "string") return read().users.find((u) => u.email.toLowerCase() === v)?.name || v;
   if (fl?.type === "date" && typeof v === "string") return formatDay(v, loc.dateFormat);
   if (fl?.type === "relation" && fl.relation) {
     const target = recordById(listRecords(crm.id, fl.relation), String(v));

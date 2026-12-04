@@ -3,7 +3,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { id, mutate, now, read } from "@/lib/db";
-import { CONSENT_SOURCES, canSee, coerce, countRecords, listRecords, moduleOf, recordTitle, tracksConsent, visibleFields } from "@/lib/crm";
+import { CONSENT_SOURCES, canSee, coerce, countRecords, listRecords, moduleOf, recordTitle, teamEmails, tracksConsent, visibleFields } from "@/lib/crm";
+import { findDuplicate, ownerOf } from "@/lib/records-core";
+import { notify } from "@/lib/notify";
+import { emitRecordEvent } from "@/lib/webhooks";
 import { normDate, normHeader, parseCsv } from "@/lib/csv";
 import { plan } from "@/lib/plans";
 import { dropRecordExtras, unlinkAll } from "@/lib/records";
@@ -11,7 +14,7 @@ import { canEdit, runtimeAccess } from "@/lib/runtime";
 import { runAutomations, runChangeAutomations } from "@/lib/automations";
 import type { CrmRecord, Field } from "@/lib/types";
 
-export type RecState = { error?: string; ok?: string; errors?: Record<string, string> } | undefined;
+export type RecState = { error?: string; ok?: string; errors?: Record<string, string>; duplicate?: { title: string; href: string } } | undefined;
 export type ActState = { error?: string; ok?: string } | undefined;
 
 /** Any signed-in team member of this CRM. */
@@ -30,7 +33,15 @@ async function guard(slug: string, moduleKey: string) {
   return a;
 }
 
-const formFields = (fd: FormData) => Object.fromEntries([...fd.entries()].filter(([k, v]) => !k.startsWith("$") && typeof v === "string").map(([k, v]) => [k, String(v)]));
+/** Form values by field key. A key sent more than once (multiple-choice checkboxes) is joined with ";". */
+function formFields(fd: FormData) {
+  const out: Record<string, string> = {};
+  for (const [k, v] of fd.entries()) {
+    if (k.startsWith("$") || typeof v !== "string") continue;
+    out[k] = k in out ? `${out[k]};${v}` : v;
+  }
+  return out;
+}
 const refresh = () => revalidatePath("/s/[slug]", "layout");
 
 /** The consent part of a record form ($consent, $consentSource). Keeps the original date while consent stays given. */
@@ -49,15 +60,19 @@ export async function createRecord(slug: string, moduleKey: string, _: RecState,
   // Only fields this role can see are read, validated or required.
   const { data, errors } = coerce(crm, mod, formFields(fd), visibleFields(mod, role));
   if (Object.keys(errors).length) return { errors };
+  // Same email or phone as an existing record: ask before creating a second one.
+  const dup = fd.get("$allowDuplicate") === "on" ? undefined : findDuplicate(mod, listRecords(crm.id, mod.key), data);
+  if (dup) return { error: `A ${mod.singular.toLowerCase()} with this ${dup.field.label.toLowerCase()} already exists.`, duplicate: { title: recordTitle(crm, mod, dup.record), href: `${base}/m/${mod.key}/${dup.record.id}` } };
   const rid = id("rec_");
   const consent = tracksConsent(crm, mod) ? consentFrom(fd, undefined, user.email) : undefined;
-  const rec: CrmRecord = { id: rid, data, createdAt: now(), updatedAt: now(), createdBy: user.email, ...(consent && { consent }) };
+  const rec: CrmRecord = { id: rid, data, createdAt: now(), updatedAt: now(), createdBy: user.email, owner: user.email.toLowerCase(), ...(consent && { consent }) };
   await mutate((db) => {
     db.records[crm.id] ??= {};
     (db.records[crm.id][mod.key] ??= []).unshift(rec);
   });
   if (crm.security.auditLog) await audit(crm.id, user.email, "record.created", `${mod.key}/${rid}`);
   await runAutomations(crm, mod, { kind: "created" }, rec, user.email);
+  emitRecordEvent(crm, mod, "record.created", rec);
   refresh();
   redirect(`${base}/m/${mod.key}`);
 }
@@ -87,8 +102,28 @@ export async function updateRecord(slug: string, moduleKey: string, rid: string,
   if (!found) return { error: "This record was deleted by someone else." };
   if (crm.security.auditLog) await audit(crm.id, user.email, "record.updated", `${mod.key}/${rid}`, { fields: fields.map((f) => f.key) });
   await runChangeAutomations(crm, mod, found.before, found.after, user.email);
+  emitRecordEvent(crm, mod, "record.updated", found.after);
   refresh();
   return { ok: "Saved" };
+}
+
+/** Hands a record to another teammate. */
+export async function setOwner(slug: string, moduleKey: string, rid: string, fd: FormData): Promise<void> {
+  const { crm, user, mod } = await guard(slug, moduleKey);
+  const to = String(fd.get("owner") || "").toLowerCase();
+  if (!teamEmails(crm).includes(to)) return;
+  const after = await mutate((db) => {
+    const r = db.records[crm.id]?.[mod.key]?.find((x) => x.id === rid);
+    if (!r || ownerOf(r) === to) return null;
+    r.owner = to;
+    r.updatedAt = now();
+    return structuredClone(r);
+  });
+  if (!after) return;
+  await audit(crm.id, user.email, "record.owner_changed", `${mod.key}/${rid}`, { owner: to });
+  emitRecordEvent(crm, mod, "record.updated", after);
+  if (to !== user.email.toLowerCase()) await notify(crm, to, `${user.name} made you the owner of ${recordTitle(crm, mod, after)}`, `/m/${mod.key}/${rid}`);
+  refresh();
 }
 
 export async function deleteRecord(slug: string, moduleKey: string, rid: string) {
@@ -100,6 +135,7 @@ export async function deleteRecord(slug: string, moduleKey: string, rid: string)
   });
   unlinkAll(files);
   await audit(crm.id, user.email, "record.deleted", `${mod.key}/${rid}`);
+  emitRecordEvent(crm, mod, "record.deleted", { id: rid, data: {}, createdAt: "", updatedAt: "", createdBy: "" });
   refresh();
   redirect(`${base}/m/${mod.key}`);
 }
@@ -117,7 +153,10 @@ export async function moveStage(slug: string, moduleKey: string, rid: string, st
     return { before, after: structuredClone(r) };
   });
   await audit(crm.id, user.email, "record.stage_changed", `${mod.key}/${rid}`, { stage });
-  if (moved) await runChangeAutomations(crm, mod, moved.before, moved.after, user.email);
+  if (moved) {
+    await runChangeAutomations(crm, mod, moved.before, moved.after, user.email);
+    emitRecordEvent(crm, mod, "record.updated", moved.after);
+  }
   refresh();
 }
 
@@ -130,15 +169,18 @@ export async function bulkDelete(slug: string, moduleKey: string, ids: string[])
   const want = new Set(ids.slice(0, MAX_BULK));
   if (!want.size) return { error: "Select at least one record." };
   let removed = 0;
+  let goneIds: string[] = [];
   const files = await mutate((db) => {
     const list = db.records[crm.id]?.[mod.key] ?? [];
     const gone = new Set(list.filter((r) => want.has(r.id)).map((r) => r.id));
     removed = gone.size;
+    goneIds = [...gone];
     if (db.records[crm.id]) db.records[crm.id][mod.key] = list.filter((r) => !gone.has(r.id));
     return dropRecordExtras(db, crm.id, gone);
   });
   unlinkAll(files);
   await audit(crm.id, user.email, "record.bulk_deleted", mod.key, { count: removed });
+  for (const gid of goneIds) emitRecordEvent(crm, mod, "record.deleted", { id: gid, data: {}, createdAt: "", updatedAt: "", createdBy: "" });
   refresh();
   return { ok: `Deleted ${removed} ${removed === 1 ? mod.singular.toLowerCase() : mod.name.toLowerCase()}.` };
 }
@@ -152,16 +194,23 @@ export async function bulkSetField(slug: string, moduleKey: string, ids: string[
   if (f.required && value === "") return { error: `${f.label} is required.` };
   const want = new Set(ids.slice(0, MAX_BULK));
   let changed = 0;
+  const changes: { before: Record<string, unknown>; after: CrmRecord }[] = [];
   await mutate((db) => {
     for (const r of db.records[crm.id]?.[mod.key] ?? []) {
       if (!want.has(r.id)) continue;
+      const before = { ...r.data };
       if (f.type === "checkbox") r.data[f.key] = value === "yes";
       else if (value === "") delete r.data[f.key];
       else r.data[f.key] = value;
       r.updatedAt = now();
       changed++;
+      changes.push({ before, after: structuredClone(r) });
     }
   });
+  for (const c of changes) {
+    await runChangeAutomations(crm, mod, c.before, c.after, user.email);
+    emitRecordEvent(crm, mod, "record.updated", c.after);
+  }
   await audit(crm.id, user.email, "record.bulk_updated", mod.key, { count: changed, field: f.key, value });
   refresh();
   return { ok: `Updated ${f.label} on ${changed} record${changed === 1 ? "" : "s"}.` };
@@ -212,6 +261,9 @@ export async function importCsv(slug: string, moduleKey: string, _: ActState, fd
   const created: CrmRecord[] = [];
   const problems: string[] = [];
   let overLimit = 0;
+  let dupes = 0;
+  const skipDupes = fd.get("skipDuplicates") === "on";
+  const existing = listRecords(crm.id, mod.key);
   rows.slice(1).forEach((cells, i) => {
     const line = i + 2;
     const input: Record<string, string> = {};
@@ -232,6 +284,7 @@ export async function importCsv(slug: string, moduleKey: string, _: ActState, fd
         v = normDate(raw);
         if (!v) errs.push(`${f.label} "${raw}" isn't a date (use YYYY-MM-DD or DD/MM/YYYY)`);
       } else if (f.type === "number" || f.type === "currency") v = raw.replace(/[₹$€£\s,]/g, "");
+      else if (f.type === "rating") v = String(raw.match(/★/g)?.length || raw);
       if (v !== null) input[f.key] = v;
     });
     // Like the New form: records without a stage start in the first stage.
@@ -239,8 +292,10 @@ export async function importCsv(slug: string, moduleKey: string, _: ActState, fd
     const { data, errors } = coerce(crm, mod, input, fields);
     const all = [...errs, ...Object.values(errors)];
     if (all.length) return void problems.push(`Row ${line}: ${all.join("; ")}`);
+    // Rows that repeat an email or phone already in the CRM (or earlier in the file) are skipped.
+    if (skipDupes && (findDuplicate(mod, existing, data) || findDuplicate(mod, created, data))) return void dupes++;
     if (created.length >= room) return void overLimit++;
-    created.push({ id: id("rec_"), data, createdAt: now(), updatedAt: now(), createdBy: user.email });
+    created.push({ id: id("rec_"), data, createdAt: now(), updatedAt: now(), createdBy: user.email, owner: user.email.toLowerCase() });
   });
 
   if (created.length) {
@@ -249,7 +304,11 @@ export async function importCsv(slug: string, moduleKey: string, _: ActState, fd
       // Keep the file's order, above the existing records.
       db.records[crm.id][mod.key] = [...created, ...(db.records[crm.id][mod.key] ?? [])];
     });
-    await audit(crm.id, user.email, "record.imported", mod.key, { count: created.length, skipped: problems.length + overLimit, file: file.name.slice(0, 120) });
+    await audit(crm.id, user.email, "record.imported", mod.key, { count: created.length, skipped: problems.length + overLimit + dupes, file: file.name.slice(0, 120) });
+    for (const r of created) {
+      await runAutomations(crm, mod, { kind: "created" }, r, user.email);
+      emitRecordEvent(crm, mod, "record.created", r);
+    }
     refresh();
   }
 
@@ -258,6 +317,7 @@ export async function importCsv(slug: string, moduleKey: string, _: ActState, fd
     problems.length ? `${problems.length} row${problems.length === 1 ? "" : "s"} skipped:` : "",
     ...problems.slice(0, 8).map((p) => `• ${p}`),
     problems.length > 8 ? `• …and ${problems.length - 8} more` : "",
+    dupes ? `${dupes} duplicate${dupes === 1 ? "" : "s"} skipped (same email or phone as an existing record).` : "",
     overLimit ? `${overLimit} row${overLimit === 1 ? "" : "s"} not imported: the ${plan(crm.plan).name} plan's record limit was reached.` : "",
     ignored.length ? `Ignored columns: ${ignored.join(", ")}.` : "",
   ].filter(Boolean).join("\n");

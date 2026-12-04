@@ -2,7 +2,7 @@ import { ArrowRight, Pause, Play, Trash2, Workflow } from "lucide-react";
 import { requireCrmOwner } from "@/lib/auth";
 import { read } from "@/lib/db";
 import { teamEmails } from "@/lib/crm";
-import { MAX_RULES, ruleFields } from "@/lib/automations-core";
+import { DELAYS, MAX_RULES, conditionFields, ruleFields } from "@/lib/automations-core";
 import { Badge, Empty } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/form";
 import { AutomationFields } from "@/components/automation-fields";
@@ -18,17 +18,21 @@ function describe(r: Automation, mod?: Module) {
     ? `${mod?.singular ?? "Record"} is created`
     : `${label(r.trigger.field)} changes${r.trigger.value ? ` to “${r.trigger.value}”` : ""}`;
   const a = r.action;
-  const then = a.kind === "task" ? `create task “${a.body}”${a.assignee ? ` for ${a.assignee}` : ""}`
-    : a.kind === "notify" ? `notify ${a.to === "__actor" ? "whoever made the change" : a.to}`
+  const person = (v?: string) => (v === "__owner" ? "the record's owner" : v === "__actor" || !v ? "whoever made the change" : v);
+  const then = a.kind === "task" ? `create task “${a.body}” for ${person(a.assignee)}`
+    : a.kind === "notify" ? `notify ${person(a.to)}`
     : `set ${label(a.field)} to “${a.value || "(empty)"}”`;
-  return { when, then };
+  const cond = (r.conditions ?? []).map((c) => `${label(c.field)} ${c.op === "is" ? `is “${c.value}”` : c.op === "not" ? `isn't “${c.value}”` : c.op === "empty" ? "is empty" : "is filled in"}`).join(" and ");
+  const delay = r.delayMinutes ? DELAYS.find(([m]) => m === r.delayMinutes)?.[1].toLowerCase() : undefined;
+  return { when: cond ? `${when}, if ${cond}` : when, then: delay ? `${delay}, ${then}` : then };
 }
 
 export default async function Automations({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { crm } = await requireCrmOwner(id);
   const rules = read().automations?.[crm.id] ?? [];
-  const modules = crm.schema.modules.map((m) => ({ key: m.key, name: m.name, singular: m.singular, fields: ruleFields(m.fields).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options })) }));
+  const modules = crm.schema.modules.map((m) => ({ key: m.key, name: m.name, singular: m.singular, fields: ruleFields(m.fields).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options })),
+    condFields: conditionFields(m.fields).map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options })) }));
   return (
     <div className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
       <div className="space-y-6 min-w-0">
@@ -73,7 +77,7 @@ export default async function Automations({ params }: { params: Promise<{ id: st
             <h2 className="font-semibold">New automation</h2>
             <p className="text-sm text-muted mt-1 mb-5">Runs when your team adds or edits records in the live CRM.</p>
             <ActionForm action={createAutomation} hidden={{ crmId: crm.id }} submit="Add automation">
-              <AutomationFields modules={modules} team={teamEmails(crm)} />
+              <AutomationFields modules={modules} team={teamEmails(crm)} delays={DELAYS} />
             </ActionForm>
           </section>
         )}

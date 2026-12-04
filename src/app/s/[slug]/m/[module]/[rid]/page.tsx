@@ -1,9 +1,10 @@
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowLeft, CalendarClock, CheckCircle2, Circle, FileText, History, Lock, Paperclip, StickyNote, Trash2, User } from "lucide-react";
+import { ArrowLeft, Mail, CalendarClock, CheckCircle2, Circle, FileText, History, Lock, Paperclip, StickyNote, Trash2, User } from "lucide-react";
 import { audit } from "@/lib/audit";
 import { decryptField } from "@/lib/crypto";
-import { CONSENT_SOURCES, crmLocale, listRecords, moduleOf, recordTitle, teamEmails, tracksConsent, visibleFields } from "@/lib/crm";
+import { CONSENT_SOURCES, crmLocale, listRecords, moduleOf, recordTitle, teamEmails, teamMembers, tracksConsent, visibleFields } from "@/lib/crm";
+import { ownerOf } from "@/lib/records-core";
 import { formatDateTime, formatDayShort, todayIn } from "@/lib/format";
 import { read } from "@/lib/db";
 import { canEdit, runtimeAccess } from "@/lib/runtime";
@@ -11,8 +12,9 @@ import { Blocked, RuntimeShell } from "@/components/runtime-shell";
 import { RecordForm } from "@/components/record-form";
 import { ActionForm, IconSubmit, Submit } from "@/components/form";
 import { ago } from "@/components/crm-card";
-import { deleteRecord, updateRecord } from "../../../actions";
-import { addNote, addTask, deleteActivity, deleteFile, toggleTask, uploadFile } from "../../../activity-actions";
+import { deleteRecord, setOwner, updateRecord } from "../../../actions";
+import { addNote, addTask, deleteActivity, deleteFile, sendRecordEmail, toggleTask, uploadFile } from "../../../activity-actions";
+import { mailEnabled } from "@/lib/mail";
 
 const HISTORY: Record<string, string> = {
   "record.created": "created this record",
@@ -34,7 +36,8 @@ export default async function RecordPage({ params }: { params: Promise<{ slug: s
   if (!mod || !rec) return <Blocked reason="not_found" />;
 
   const fields = visibleFields(mod, role);
-  const values = Object.fromEntries(fields.map((f) => [f.key, decryptField(crm.id, rec.data[f.key])]));
+  const canSeeField = (f: (typeof mod.fields)[number]) => fields.includes(f);
+  const values = Object.fromEntries(fields.map((f) => [f.key, Array.isArray(rec.data[f.key]) ? (rec.data[f.key] as string[]).join(";") : decryptField(crm.id, rec.data[f.key])]));
   const sensitive = fields.filter((f) => f.sensitive && rec.data[f.key]);
   if (sensitive.length) await audit(crm.id, user.email, "record.revealed", `${mod.key}/${rid}`, { fields: sensitive.map((f) => f.key) });
   const relations = Object.fromEntries(fields.filter((f) => f.type === "relation" && f.relation).map((f) => {
@@ -55,11 +58,13 @@ export default async function RecordPage({ params }: { params: Promise<{ slug: s
   const who = (email: string) => (email === user.email ? "You" : names.get(email) ?? email);
   const history = db.audit.filter((e) => e.crmId === crm.id && e.target === `${mod.key}/${rid}` && HISTORY[e.action]);
   const timeline = [
-    ...acts.filter((x) => x.kind === "note").map((n) => ({ at: n.at, note: n })),
+    ...acts.filter((x) => x.kind === "note" || x.kind === "email").map((n) => ({ at: n.at, note: n })),
     ...history.map((h) => ({ at: h.at, event: h })),
   ].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 60);
   const team = teamEmails(crm);
   const fileHref = (id: string) => `${base}/files/${id}`;
+  // Addresses this record can be emailed at (encrypted fields are decrypted for the person viewing).
+  const emailTo = mod.fields.filter((f) => f.type === "email" && canSeeField(f)).map((f) => decryptField(crm.id, rec.data[f.key]).trim()).filter(Boolean);
 
   return (
     <RuntimeShell a={a} active={mod.key}>
@@ -69,14 +74,42 @@ export default async function RecordPage({ params }: { params: Promise<{ slug: s
           <h1 className="text-[26px] font-semibold tracking-[-0.02em]">{recordTitle(crm, mod, rec)}</h1>
           {editable && <form action={deleteRecord.bind(null, slug, mod.key, rid)} className="ml-auto"><Submit variant="ghost" confirm={{ title: `Delete this ${mod.singular.toLowerCase()}?`, body: `“${recordTitle(crm, mod, rec)}” and its notes, tasks and files are deleted for the whole team. This can't be undone.`, confirmLabel: "Delete" }}><Trash2 className="size-3.5" /> Delete</Submit></form>}
         </div>
+        <div className="-mt-3 mb-5 flex flex-wrap items-center gap-2 text-sm text-muted">
+          <User className="size-4" /> Owner
+          {editable ? (
+            <form action={setOwner.bind(null, slug, mod.key, rid)} className="flex items-center gap-2">
+              <select name="owner" defaultValue={ownerOf(rec)} aria-label="Record owner" className="field !h-8 !w-auto !text-[13px] !py-0">
+                {teamMembers(crm).map((t) => <option key={t.email} value={t.email}>{t.name}</option>)}
+                {!teamMembers(crm).some((t) => t.email === ownerOf(rec)) && <option value={ownerOf(rec)}>{ownerOf(rec)} (left the team)</option>}
+              </select>
+              <Submit>Change</Submit>
+            </form>
+          ) : <span className="text-ink-2">{who(ownerOf(rec))}</span>}
+        </div>
         {sensitive.length > 0 && <p className="text-[13px] text-muted mb-4 flex items-center gap-1.5"><Lock className="size-3.5 text-brand" /> Encrypted fields are shown to you and this view was recorded in the audit log.</p>}
 
         <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
           <div className="space-y-6 min-w-0">
             <div className="card p-6">
-              <RecordForm fields={fields} values={values} relations={relations} action={updateRecord.bind(null, slug, mod.key, rid)} submit="Save changes" readOnly={!editable}
+              <RecordForm fields={fields} values={values} relations={relations} team={teamMembers(crm)} action={updateRecord.bind(null, slug, mod.key, rid)} submit="Save changes" readOnly={!editable}
                 consent={tracksConsent(crm, mod) ? { current: rec.consent ?? null, sources: CONSENT_SOURCES, recorded: rec.consent ? `Recorded ${formatDateTime(rec.consent.at, loc)} by ${who(rec.consent.by)}` : undefined } : undefined} />
             </div>
+
+            {editable && emailTo.length > 0 && (
+              <section className="card p-6">
+                <div className="flex items-center gap-2 font-semibold mb-4"><Mail className="size-4 text-[var(--crm)]" /> Send an email</div>
+                {mailEnabled() ? (
+                  <ActionForm action={sendRecordEmail.bind(null, slug, mod.key, rid)} submit="Send email" variant="secondary" className="[&_.space-y-4]:space-y-2">
+                    <div className="grid sm:grid-cols-[180px_minmax(0,1fr)] gap-2">
+                      <select name="to" aria-label="To" className="field" defaultValue={emailTo[0]}>{emailTo.map((e) => <option key={e}>{e}</option>)}</select>
+                      <input name="subject" required maxLength={200} placeholder="Subject" aria-label="Subject" className="field" />
+                    </div>
+                    <textarea name="body" required rows={5} maxLength={20000} placeholder={`Hi ${recordTitle(crm, mod, rec).split(" ")[0]},`} aria-label="Message" className="field" />
+                    <p className="text-[12px] text-faint">Sent as {user.name} via {crm.name}. Replies go to {user.email}. The email is saved below in Notes &amp; history.</p>
+                  </ActionForm>
+                ) : <p className="text-sm text-muted">Email isn&rsquo;t set up on this server yet, so the CRM can&rsquo;t send emails. Ask the platform admin to add a Resend key.</p>}
+              </section>
+            )}
 
             {/* Files */}
             <section className="card p-6">
@@ -185,6 +218,9 @@ export default async function RecordPage({ params }: { params: Promise<{ slug: s
                           </form>
                         )}
                       </div>
+                      {x.note.kind === "email" && (
+                        <div className="flex items-center gap-1.5 text-[12.5px] text-ink-2 mb-1"><Mail className="size-3.5 text-[var(--crm)]" /> Email to {x.note.to}: <span className="font-medium">{x.note.subject}</span></div>
+                      )}
                       <p className="whitespace-pre-wrap break-words text-ink-2">{x.note.body}</p>
                     </li>
                   ) : "event" in x && x.event ? (
