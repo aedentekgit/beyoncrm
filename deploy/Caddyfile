@@ -1,0 +1,26 @@
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		# Only issue certificates for hosts the app recognises (our subdomains + verified customer domains)
+		ask http://app:3000/api/tls/ask
+	}
+}
+
+# Platform: landing page and dashboard
+{$ROOT_DOMAIN}, www.{$ROOT_DOMAIN}, app.{$ROOT_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+# Everything else: tenant subdomains and customer domains, certificates issued on demand
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+http:// {
+	redir https://{host}{uri} permanent
+}

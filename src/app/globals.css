@@ -1,0 +1,85 @@
+@import "tailwindcss";
+/* The JSON data store changes on every request; scanning it made the dev server rebuild constantly. */
+@source not "../../data";
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: "Instrument Serif", Georgia, serif;
+
+  --color-ink: #0b0d12;
+  --color-ink-2: #2b303b;
+  --color-muted: #6b7180;
+  --color-faint: #9aa0ad;
+  --color-line: #e8e8e3;
+  --color-line-strong: #d9d9d2;
+  --color-paper: #f7f7f4;
+  --color-surface: #ffffff;
+  --color-brand: #3355ff;
+  --color-brand-ink: #1d3ad8;
+  --color-brand-soft: #ecf0ff;
+  --color-mint: #0fa47a;
+  --color-mint-soft: #e3f7ef;
+  --color-amber: #c98500;
+  --color-amber-soft: #fff4d6;
+  --color-coral: #e5483a;
+  --color-coral-soft: #fdecea;
+  --color-night: #07080c;
+
+  --radius-xl: 14px;
+  --radius-2xl: 20px;
+  --shadow-card: 0 1px 0 rgba(11, 13, 18, 0.04), 0 1px 3px rgba(11, 13, 18, 0.06);
+  --shadow-pop: 0 12px 32px -12px rgba(11, 13, 18, 0.25), 0 2px 6px rgba(11, 13, 18, 0.06);
+}
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); font-feature-settings: "ss01", "cv11"; }
+  ::selection { background: var(--color-brand); color: white; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 6px; }
+}
+
+@layer components {
+  .display { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.01em; }
+  .eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-muted); }
+  .card { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--card-r, var(--radius-xl)); box-shadow: var(--shadow-card); }
+  /* Owner dashboard theme: brand-blue pill buttons and rounder cards, matching the home screen. */
+  .dash { --btn-bg: var(--color-brand); --btn-bg-hover: var(--color-brand-ink); --btn-r: 9999px; --card-r: 16px; }
+  .field { width: 100%; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--color-line-strong); background: white; font-size: 14px; transition: border-color .15s, box-shadow .15s; }
+  textarea.field { height: auto; padding: 10px 12px; line-height: 1.5; }
+  .field:focus { outline: none; border-color: var(--color-brand); box-shadow: 0 0 0 4px rgba(51, 85, 255, 0.12); }
+  .label { display: block; font-size: 13px; font-weight: 500; color: var(--color-ink-2); margin-bottom: 6px; }
+  .grid-bg {
+    background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 75%);
+  }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+/* Confirm dialog */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { [data-confirm-dialog], [data-confirm-dialog] * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+/* One page width for the whole dashboard, so banners, headers and content line up. */
+.page-w { width: 100%; max-width: 1180px; margin-inline: auto; padding-inline: 1rem; }
+@media (min-width: 640px) { .page-w { padding-inline: 2rem; } }
+
+/* Page and tab transitions (mounted by template.tsx files, which re-render on every navigation). */
+@keyframes page-in { from { opacity: 0; transform: translateY(14px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes pane-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes delayed-in { 0%, 40% { opacity: 0; } to { opacity: 1; } }
+.page-in { animation: page-in .5s cubic-bezier(.16,1,.3,1) backwards; }
+.pane-in { animation: pane-in .4s cubic-bezier(.16,1,.3,1) backwards; }
+/* Loading placeholders wait a moment before showing, so fast pages never flash them. */
+.delayed-in { animation: delayed-in .5s ease-out both; }
+/* Top progress bar while the next page loads. */
+@keyframes nav-trickle { from { transform: scaleX(0); } 20% { transform: scaleX(.35); } 60% { transform: scaleX(.7); } to { transform: scaleX(.9); } }
+.nav-bar { position: fixed; inset: 0 0 auto 0; height: 2.5px; z-index: 100; transform-origin: 0 50%; pointer-events: none;
+  background: linear-gradient(90deg, #3355ff, #7b61ff); box-shadow: 0 0 10px rgba(51,85,255,.55); }
+.nav-bar[data-state="loading"] { animation: nav-trickle 8s cubic-bezier(.1,.8,.2,1) forwards; }
+.nav-bar[data-state="done"] { transform: scaleX(1); opacity: 0; transition: transform .2s ease-out, opacity .3s ease .15s; }
+@media (prefers-reduced-motion: reduce) { .page-in, .pane-in, .delayed-in { animation: none; } .nav-bar { display: none; } }

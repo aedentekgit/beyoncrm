@@ -1,0 +1,11 @@
+node_modules
+.next
+.next-dev
+.env
+.env.local
+data/*.json
+data/files/
+data/backups/
+!data/.gitkeep
+*.tsbuildinfo
+next-env.d.ts

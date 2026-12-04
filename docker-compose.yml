@@ -1,0 +1,32 @@
+# Production stack: the BeyonCRM app behind Caddy.
+# Caddy terminates TLS for the platform, every *.beyoncrm.app subdomain and every
+# verified customer domain (on-demand TLS, approved by /api/tls/ask).
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - beyoncrm-data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ROOT_DOMAIN: ${BEYONCRM_ROOT_DOMAIN:-beyoncrm.app}
+      ACME_EMAIL: ${ACME_EMAIL:-ops@beyoncrm.app}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - app
+
+volumes:
+  beyoncrm-data:
+  caddy-data:

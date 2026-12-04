@@ -1,0 +1,9 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "beyoncrm", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3000 },
+    { "name": "beyoncrm-3001", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "-p", "3001"], "port": 3001 },
+    { "name": "beyoncrm-prod-3001", "runtimeExecutable": "npm", "runtimeArgs": ["run", "start", "--", "-p", "3001"], "port": 3001 },
+    { "name": "beyoncrm-webpack", "runtimeExecutable": "npx", "runtimeArgs": ["next", "dev"], "port": 3000 }
+  ]
+}
