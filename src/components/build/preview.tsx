@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { Columns3, Loader2, Lock, MousePointerClick, Monitor, Plus, Search, Smartphone, Sparkles, Table2 } from "lucide-react";
+import { Check, Columns3, Loader2, Lock, MousePointerClick, Monitor, Plus, Search, Smartphone, Sparkles, Table2, X } from "lucide-react";
 import type { CrmSchema, Field, Module } from "@/lib/types";
 import { Icon } from "../icon";
 
@@ -14,8 +14,8 @@ const NUMS = ["12", "48", "7", "25"];
 /** Believable sample values so the preview reads like a real CRM, not a form. */
 function sample(mod: Module, f: Field, i: number, first: boolean): string {
   const label = f.label.toLowerCase();
-  const person = ["Users", "UserPlus", "GraduationCap", "Heart"].includes(mod.icon) || /name|contact|lead|student|patient|client|customer/.test(label);
-  const company = mod.icon === "Building2" || /company|account|business|organi[sz]ation/.test(label);
+  const company = /company|account|business|organi[sz]ation|firm|vendor|supplier/.test(label) || (mod.icon === "Building2" && !/person|contact/.test(label));
+  const person = !company && (["Users", "UserPlus", "GraduationCap", "Heart"].includes(mod.icon) || /name|contact|lead|student|patient|client|customer/.test(label));
   switch (f.type) {
     case "email": return `${PEOPLE[i].split(" ")[0].toLowerCase()}@example.com`;
     case "phone": return f.sensitive ? `+91 98••• ••${210 + i}` : `+91 98450 1${2345 + i * 1111}`.slice(0, 15);
@@ -43,11 +43,26 @@ export function Preview({ schema, name, color, sel, onSelect, host, state }: {
   state?: "empty" | "choosing" | "building";
 }) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const [view, setView] = useState<"table" | "board">("table");
   const mod = schema?.modules.find((m) => m.id === sel) ?? schema?.modules[0];
-  const pipe = mod?.pipelineField ? mod.fields.find((f) => f.key === mod.pipelineField) : undefined;
-  const showBoard = view === "board" && !!pipe;
-  const cols = mod ? mod.fields.filter((f) => f.showInTable !== false).slice(0, device === "mobile" ? 2 : 5) : [];
+
+  // Fields added or changed since the last render (e.g. by an AI change) are shown as columns with a
+  // "New" badge, and the preview jumps to the module they're in, so a change is always visible.
+  const prev = useRef<CrmSchema | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = schema;
+    if (!before || !schema) return;
+    const old = new Map(before.modules.flatMap((m) => m.fields.map((f) => [`${m.key}.${f.key}`, JSON.stringify([f.label, f.type, f.options, f.sensitive, f.required])] as const)));
+    const oldMods = new Set(before.modules.map((m) => m.key));
+    const added = schema.modules.find((m) => !oldMods.has(m.key));
+    const changed = schema.modules.filter((m) => oldMods.has(m.key)).flatMap((m) => m.fields
+      .filter((f) => old.get(`${m.key}.${f.key}`) !== JSON.stringify([f.label, f.type, f.options, f.sensitive, f.required])).map((f) => `${m.key}.${f.key}`));
+    if (!changed.length && !added) return;
+    setFresh(new Set(changed));
+    const target = added ?? schema.modules.find((m) => changed.some((k) => k.startsWith(`${m.key}.`)));
+    if (target && target.id !== mod?.id) onSelect?.(target.id);
+  }, [schema]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="h-full flex flex-col min-w-0">
@@ -114,84 +129,8 @@ export function Preview({ schema, name, color, sel, onSelect, host, state }: {
                 </nav>
               </aside>
 
-              {/* Module page */}
-              <div className="flex-1 min-w-0 flex flex-col">
-                <div className="px-4 pt-4 pb-3 flex flex-wrap items-center gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[16px] font-semibold tracking-tight truncate">{mod.name}</div>
-                    <div className="text-[11.5px] text-muted">4 {mod.name.toLowerCase()} · sample data</div>
-                  </div>
-                  <div className="ml-auto flex items-center gap-1.5">
-                    {pipe && (
-                      <div className="flex rounded-md border border-line p-0.5">
-                        {([["table", Table2], ["board", Columns3]] as const).map(([v, I]) => (
-                          <button key={v} type="button" onClick={() => setView(v)} aria-label={v === "table" ? "Table" : "Board"}
-                            className={clsx("size-6 grid place-items-center rounded cursor-pointer", view === v ? "bg-paper text-ink" : "text-faint hover:text-ink")}><I className="size-3.5" /></button>
-                        ))}
-                      </div>
-                    )}
-                    <span className="h-7 px-2.5 rounded-md text-[12px] font-medium text-white inline-flex items-center gap-1" style={{ background: color }}>
-                      <Plus className="size-3.5" /> New {mod.singular.toLowerCase()}
-                    </span>
-                  </div>
-                </div>
-                <div className="px-4 pb-3">
-                  <div className="h-8 rounded-md border border-line bg-paper px-2.5 flex items-center gap-2 text-[12px] text-faint"><Search className="size-3.5" /> Search {mod.name.toLowerCase()}</div>
-                </div>
-
-                {showBoard ? (
-                  <div className="flex-1 min-h-0 overflow-auto px-4 pb-4 flex gap-3">
-                    {(pipe!.options ?? []).slice(0, 6).map((stage, si) => {
-                      const valueF = mod.fields.find((f) => f.key === mod.valueField);
-                      return (
-                        <div key={stage} className="w-[170px] shrink-0 rounded-lg bg-paper p-2">
-                          <div className="flex items-center justify-between px-1 pb-2 text-[11.5px] font-medium text-ink-2"><span className="truncate">{stage}</span><span className="text-faint">{si < 3 ? 1 : 0}</span></div>
-                          {si < 3 && (
-                            <div className="rounded-md bg-white border border-line p-2 shadow-sm">
-                              <div className="text-[12px] font-medium truncate">{sample(mod, mod.fields[0], si, true)}</div>
-                              {valueF && <div className="text-[11px] text-muted mt-0.5">{sample(mod, valueF, si, false)}</div>}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="flex-1 min-h-0 overflow-auto px-4 pb-4">
-                    <table className="w-full text-[12px] border border-line rounded-lg overflow-hidden border-separate border-spacing-0">
-                      <thead>
-                        <tr className="bg-paper text-left text-muted">
-                          {cols.map((f) => (
-                            <th key={f.id} className="font-medium px-2.5 h-8 border-b border-line whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1">{f.label}{f.sensitive && <Lock className="size-2.5" />}</span>
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {[0, 1, 2, 3].map((i) => (
-                          <tr key={i}>
-                            {cols.map((f, ci) => {
-                              const v = sample(mod, f, i, ci === 0 && f.id === mod.fields[0].id);
-                              return (
-                                <td key={f.id} className={clsx("px-2.5 h-9 border-b border-line last:border-b-0 whitespace-nowrap max-w-[180px] truncate", ci === 0 ? "font-medium text-ink" : "text-ink-2")}>
-                                  {f.type === "select" ? <span className="px-1.5 py-0.5 rounded bg-black/[.05] text-[11px]">{v}</span> : v}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {mod.fields.length > cols.length && (
-                      <p className="mt-2 text-[11px] text-faint leading-relaxed">
-                        +{mod.fields.length - cols.length} more field{mod.fields.length - cols.length === 1 ? "" : "s"} on each {mod.singular.toLowerCase()}:{" "}
-                        <span className="text-muted">{mod.fields.filter((f) => !cols.includes(f)).map((f) => f.label).join(", ")}</span>
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+              {/* Module page: a working mock-up (search, open a record, add one) with sample data. */}
+              <ModulePreview key={mod.id} mod={mod} color={color} mobile={device === "mobile"} fresh={fresh} />
             </div>
           )}
         </div>
@@ -226,6 +165,179 @@ function GhostCrm({ mobile }: { mobile: boolean }) {
               ))}
             </div>
           ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type Row = Record<string, string>;
+
+/** One module of the preview: table or board, search, a record panel and a "New" form. Nothing is saved. */
+function ModulePreview({ mod, color, mobile, fresh }: { mod: Module; color: string; mobile: boolean; fresh: Set<string> }) {
+  const [view, setView] = useState<"table" | "board">("table");
+  const [q, setQ] = useState("");
+  const [added, setAdded] = useState<Row[]>([]);
+  const [open, setOpen] = useState<number | "new" | null>(null);
+  const pipe = mod.pipelineField ? mod.fields.find((f) => f.key === mod.pipelineField) : undefined;
+  const isFresh = (f: Field) => fresh.has(`${mod.key}.${f.key}`);
+
+  const base = useMemo<Row[]>(() => [0, 1, 2, 3].map((i) => Object.fromEntries(mod.fields.map((f, fi) => [f.key, sample(mod, f, i, fi === 0)]))), [mod]);
+  const rows = [...added, ...base];
+  const shown = rows.map((r, i) => ({ r, i })).filter(({ r }) => !q.trim() || Object.values(r).some((v) => v.toLowerCase().includes(q.trim().toLowerCase())));
+
+  // Table columns: the module's table fields, plus any field that just changed (even if it's not a column).
+  const tableCols = mod.fields.filter((f) => f.showInTable !== false).slice(0, mobile ? 2 : 5);
+  const cols = [...tableCols, ...mod.fields.filter((f) => isFresh(f) && !tableCols.includes(f))];
+  const hidden = mod.fields.filter((f) => !cols.includes(f));
+  const showBoard = view === "board" && !!pipe;
+  const valueF = mod.fields.find((f) => f.key === mod.valueField);
+  const one = mod.singular.toLowerCase();
+
+  const cell = (f: Field, v: string) => f.type === "select" || f.type === "multiselect"
+    ? <span className="px-1.5 py-0.5 rounded bg-black/[.05] text-[11px]">{v}</span>
+    : v || <span className="text-faint">—</span>;
+
+  return (
+    <div className="relative flex-1 min-w-0 flex flex-col">
+      <div className="px-4 pt-4 pb-3 flex flex-wrap items-center gap-2">
+        <div className="min-w-0">
+          <div className="text-[16px] font-semibold tracking-tight truncate">{mod.name}</div>
+          <div className="text-[11.5px] text-muted">{rows.length} {mod.name.toLowerCase()} · sample data</div>
+        </div>
+        <div className="ml-auto flex items-center gap-1.5">
+          {pipe && (
+            <div className="flex rounded-md border border-line p-0.5">
+              {([["table", Table2], ["board", Columns3]] as const).map(([v, I]) => (
+                <button key={v} type="button" onClick={() => setView(v)} aria-label={v === "table" ? "Table" : "Board"} aria-pressed={view === v}
+                  className={clsx("size-6 grid place-items-center rounded cursor-pointer", view === v ? "bg-paper text-ink" : "text-faint hover:text-ink")}><I className="size-3.5" /></button>
+              ))}
+            </div>
+          )}
+          <button type="button" onClick={() => setOpen("new")} className="h-7 px-2.5 rounded-md text-[12px] font-medium text-white inline-flex items-center gap-1 cursor-pointer hover:brightness-110" style={{ background: color }}>
+            <Plus className="size-3.5" /> New {one}
+          </button>
+        </div>
+      </div>
+      <div className="px-4 pb-3">
+        <label className="h-8 rounded-md border border-line bg-paper px-2.5 flex items-center gap-2 text-[12px] focus-within:border-brand/40 focus-within:bg-white">
+          <Search className="size-3.5 text-faint" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${mod.name.toLowerCase()}`} aria-label={`Search ${mod.name.toLowerCase()}`}
+            className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-faint" />
+          {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="text-faint hover:text-ink cursor-pointer"><X className="size-3.5" /></button>}
+        </label>
+      </div>
+
+      {showBoard ? (
+        <div className="flex-1 min-h-0 overflow-auto px-4 pb-4 flex gap-3">
+          {(pipe!.options ?? []).map((stage) => {
+            const inStage = shown.filter(({ r }) => r[pipe!.key] === stage);
+            return (
+              <div key={stage} className="w-[170px] shrink-0 rounded-lg bg-paper p-2 self-start">
+                <div className="flex items-center justify-between px-1 pb-2 text-[11.5px] font-medium text-ink-2"><span className="truncate">{stage}</span><span className="text-faint">{inStage.length}</span></div>
+                <div className="space-y-1.5">
+                  {inStage.map(({ r, i }) => (
+                    <button key={i} type="button" onClick={() => setOpen(i)} className="w-full text-left rounded-md bg-white border border-line p-2 shadow-sm hover:border-brand/40 cursor-pointer">
+                      <div className="text-[12px] font-medium truncate">{r[mod.fields[0].key]}</div>
+                      {valueF && <div className="text-[11px] text-muted mt-0.5">{r[valueF.key]}</div>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 overflow-auto px-4 pb-4">
+          <table className="w-full text-[12px] border border-line rounded-lg overflow-hidden border-separate border-spacing-0">
+            <thead>
+              <tr className="bg-paper text-left text-muted">
+                {cols.map((f) => (
+                  <th key={f.id} className={clsx("font-medium px-2.5 h-8 border-b border-line whitespace-nowrap", isFresh(f) && "bg-brand-soft/70 text-brand")}>
+                    <span className="inline-flex items-center gap-1">{f.label}{f.sensitive && <Lock className="size-2.5" />}{isFresh(f) && <span className="ml-1 px-1 rounded bg-brand text-white text-[9.5px] font-semibold uppercase">New</span>}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(({ r, i }) => (
+                <tr key={i} onClick={() => setOpen(i)} className="cursor-pointer hover:bg-paper/70">
+                  {cols.map((f, ci) => (
+                    <td key={f.id} className={clsx("px-2.5 h-9 border-b border-line whitespace-nowrap max-w-[180px] truncate", ci === 0 ? "font-medium text-ink" : "text-ink-2", isFresh(f) && "bg-brand-soft/30")}>
+                      {cell(f, r[f.key])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              {shown.length === 0 && <tr><td colSpan={cols.length} className="px-2.5 h-16 text-center text-muted">No {mod.name.toLowerCase()} match “{q}”.</td></tr>}
+            </tbody>
+          </table>
+          {hidden.length > 0 && (
+            <p className="mt-2 text-[11px] text-faint leading-relaxed">
+              +{hidden.length} more field{hidden.length === 1 ? "" : "s"} on each {one}: <span className="text-muted">{hidden.map((f) => f.label).join(", ")}</span>. Click a row to see them.
+            </p>
+          )}
+        </div>
+      )}
+
+      {open !== null && (
+        <RecordPanel mod={mod} color={color} row={open === "new" ? undefined : rows[open]} isFresh={isFresh} onClose={() => setOpen(null)}
+          onSave={(r) => { setAdded((a) => [r, ...a]); setOpen(null); setQ(""); }} />
+      )}
+    </div>
+  );
+}
+
+/** Side panel over the preview: a record's fields, or the "New" form with every field. */
+function RecordPanel({ mod, color, row, isFresh, onClose, onSave }: {
+  mod: Module; color: string; row?: Row; isFresh: (f: Field) => boolean; onClose: () => void; onSave: (r: Row) => void;
+}) {
+  const [form, setForm] = useState<Row>(() => Object.fromEntries(mod.fields.map((f) => [f.key, f.type === "select" ? f.options?.[0] ?? "" : ""])));
+  const [err, setErr] = useState<string>();
+  const set = (k: string, v: string) => setForm((x) => ({ ...x, [k]: v }));
+  const save = () => {
+    const missing = mod.fields.find((f) => f.required && !form[f.key]?.trim());
+    if (missing) return setErr(`${missing.label} is required`);
+    onSave(Object.fromEntries(mod.fields.map((f) => [f.key, f.sensitive && form[f.key] ? `•••• ${form[f.key].slice(-4)}` : f.type === "checkbox" ? (form[f.key] ? "✓" : "—") : form[f.key] ?? ""])));
+  };
+  const input = (f: Field) => {
+    const cls = "w-full h-8 rounded-md border border-line bg-white px-2 text-[12px] outline-none focus:border-brand/50";
+    const v = form[f.key] ?? "";
+    if (f.type === "select") return <select value={v} onChange={(e) => set(f.key, e.target.value)} className={cls}>{(f.options ?? []).map((o) => <option key={o}>{o}</option>)}</select>;
+    if (f.type === "checkbox") return <input type="checkbox" checked={!!v} onChange={(e) => set(f.key, e.target.checked ? "on" : "")} className="size-4 accent-[#3355ff]" />;
+    if (f.type === "longtext") return <textarea value={v} onChange={(e) => set(f.key, e.target.value)} rows={2} className={clsx(cls, "h-auto py-1.5")} />;
+    const type = f.type === "date" ? "date" : f.type === "email" ? "email" : f.type === "number" || f.type === "currency" || f.type === "rating" ? "number" : "text";
+    return <input type={type} value={v} onChange={(e) => set(f.key, e.target.value)} className={cls} />;
+  };
+
+  return (
+    <div className="absolute inset-0 z-10 flex justify-end bg-ink/10 backdrop-blur-[1px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-label={row ? row[mod.fields[0].key] : `New ${mod.singular.toLowerCase()}`} className="w-full max-w-[320px] h-full bg-white border-l border-line shadow-[-12px_0_32px_-16px_rgba(15,23,42,.3)] flex flex-col animate-[fade-in_.12s_ease-out]">
+        <div className="h-11 shrink-0 px-3 flex items-center gap-2 border-b border-line">
+          <span className="text-[13px] font-semibold truncate">{row ? row[mod.fields[0].key] : `New ${mod.singular.toLowerCase()}`}</span>
+          <button type="button" onClick={onClose} aria-label="Close" className="ml-auto size-7 grid place-items-center rounded-md text-muted hover:bg-paper cursor-pointer"><X className="size-4" /></button>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5">
+          {mod.fields.map((f) => (
+            <div key={f.id} className={clsx(isFresh(f) && "rounded-md bg-brand-soft/40 -mx-1.5 px-1.5 py-1")}>
+              <div className="flex items-center gap-1 text-[11px] font-medium text-muted mb-0.5">
+                {f.label}{f.required && <span className="text-coral">*</span>}{f.sensitive && <Lock className="size-2.5" />}
+                {isFresh(f) && <span className="ml-1 px-1 rounded bg-brand text-white text-[9.5px] font-semibold uppercase">New</span>}
+              </div>
+              {row ? <div className="text-[12.5px] text-ink min-h-5 break-words">{row[f.key] || <span className="text-faint">—</span>}</div> : input(f)}
+            </div>
+          ))}
+        </div>
+        <div className="shrink-0 p-3 border-t border-line">
+          {err && <p role="alert" className="text-[11.5px] text-coral mb-2">{err}</p>}
+          {row ? <p className="text-[11px] text-faint">Sample data. Your team&rsquo;s real records appear in the live CRM.</p> : (
+            <>
+              <button type="button" onClick={save} className="w-full h-8 rounded-md text-[12.5px] font-medium text-white inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110" style={{ background: color }}>
+                <Check className="size-3.5" /> Create {mod.singular.toLowerCase()}
+              </button>
+              <p className="mt-1.5 text-[11px] text-faint text-center">Preview only: nothing is saved.</p>
+            </>
+          )}
         </div>
       </div>
     </div>
