@@ -184,7 +184,10 @@ export function Preview({ schema, name, color, sel, onSelect, host, state }: {
                       </tbody>
                     </table>
                     {mod.fields.length > cols.length && (
-                      <p className="mt-2 text-[11px] text-faint">+{mod.fields.length - cols.length} more field{mod.fields.length - cols.length === 1 ? "" : "s"} on each {mod.singular.toLowerCase()}</p>
+                      <p className="mt-2 text-[11px] text-faint leading-relaxed">
+                        +{mod.fields.length - cols.length} more field{mod.fields.length - cols.length === 1 ? "" : "s"} on each {mod.singular.toLowerCase()}:{" "}
+                        <span className="text-muted">{mod.fields.filter((f) => !cols.includes(f)).map((f) => f.label).join(", ")}</span>
+                      </p>
                     )}
                   </div>
                 )}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { schemaDiff } from "../src/lib/schema-diff.ts";
+import { sameSchema, schemaDiff } from "../src/lib/schema-diff.ts";
 import { relatedLists } from "../src/lib/records-core.ts";
 import { inferSheet, rowInput, toIsoDate, keyFrom, singularOf, moduleNameFrom } from "../src/lib/sheet-core.ts";
 import type { CrmRecord, CrmSchema, Field, Module } from "../src/lib/types.ts";
@@ -125,4 +125,14 @@ test("inferSheet guesses field types, title and pipeline", () => {
 test("inferSheet keeps unclear columns as text and skips blank or repeated headers", () => {
   const { module } = inferSheet("x.csv", ["Name", "", "Name", "Code"], [["A", "1", "x", "AB-1"], ["B", "2", "y", "1234"]]);
   assert.deepEqual(module.fields.map((x) => `${x.label}:${x.type}`), ["Name:text", "Code:text"]);
+});
+
+test("sameSchema ignores ids, property order and defaults, but not real changes", () => {
+  const a: CrmSchema = { modules: [mod("deals", [f("name", "text"), f("notes", "longtext", { showInTable: false })])] };
+  const b: CrmSchema = { modules: [{ fields: [{ type: "text", label: "Name", key: "name", id: "x1", showInTable: true, required: false }, { label: "Notes", key: "notes", type: "longtext", id: "x2", showInTable: false, visibleTo: "everyone" }], key: "deals", name: "Deals", singular: "deals", icon: "Users", id: "other" }] };
+  assert.equal(sameSchema(a, b), true);
+  const c = structuredClone(b); c.modules[0].fields[0].required = true;
+  assert.equal(sameSchema(a, c), false);
+  const d = structuredClone(b); d.modules[0].fields.push(f("gst", "text"));
+  assert.equal(sameSchema(a, d), false);
 });

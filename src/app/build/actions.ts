@@ -8,6 +8,7 @@ import { aiAvailable, buildQuestions, DEFAULT_QUESTIONS, editSchema, generateSch
 import { coerce, createCrm, sanitizeSchema, updateCrm } from "@/lib/crm";
 import { parseCsv } from "@/lib/csv";
 import { inferSheet, rowInput } from "@/lib/sheet-core";
+import { sameSchema } from "@/lib/schema-diff";
 import { mutate } from "@/lib/db";
 import { plan } from "@/lib/plans";
 import { template } from "@/lib/templates";
@@ -129,6 +130,11 @@ export async function chatChange(crmId: string, draft: { schema: CrmSchema; name
     return { chat: (await requireCrmOwner(crmId)).crm.chat, changed: false };
   }
   const next = sanitizeSchema(out.schema);
+  // Nothing to change (e.g. the field already exists): say so, and don't save or offer an undo.
+  if (sameSchema(next, current)) {
+    await reply(msg("assistant", "Your CRM already has that, so nothing was changed. Open Modules & fields to see every field, or tell me what you'd like to be different."));
+    return { chat: (await requireCrmOwner(crmId)).crm.chat, changed: false };
+  }
   await reply(msg("assistant", `${out.summary} Saved as a draft.`), next);
   await audit(crmId, user.email, "schema.ai_edited", text.slice(0, 200));
   return { schema: next, chat: (await requireCrmOwner(crmId)).crm.chat, changed: true };

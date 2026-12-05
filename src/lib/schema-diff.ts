@@ -78,3 +78,12 @@ export function schemaDiff(live: CrmSchema, draft: CrmSchema, recordsOf: (module
   }
   return out;
 }
+
+/** Whether two schemas mean the same CRM: ignores internal ids, property order and default values. */
+export function sameSchema(a: CrmSchema, b: CrmSchema): boolean {
+  const canon = (s: CrmSchema) => JSON.stringify(s.modules.map((m) => [
+    m.key, m.name, m.singular, m.icon, m.pipelineField ?? "", m.valueField ?? "",
+    m.fields.map((f) => [f.key, f.label, f.type, !!f.required, !!f.sensitive, f.options ?? [], f.relation ?? "", f.showInTable !== false, f.visibleTo ?? "everyone"]),
+  ]));
+  return canon(a) === canon(b);
+}
